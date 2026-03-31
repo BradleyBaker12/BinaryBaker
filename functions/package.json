@@ -20,6 +20,8 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "jest"
+    "test": "jest",
+    "backfill:client-access": "node scripts/backfill-client-access.mjs",
+    "repair:portal-account": "node scripts/repair-portal-account.mjs"
   }
 }

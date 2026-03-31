@@ -1,419 +1,298 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
-  createUserWithEmailAndPassword,
-  getIdTokenResult,
-  onAuthStateChanged,
-  signInWithEmailAndPassword,
-  updateProfile
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword
 } from "firebase/auth";
-import { doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
-import { auth, db } from "../firebase.js";
+import { auth } from "../firebase.js";
+import useInternalPageTitle from "../hooks/useInternalPageTitle.js";
+import { useAuthRole } from "../hooks/useAuthRole.js";
+import MarketingLayout from "../components/MarketingLayout.jsx";
 import {
-  brandLink,
-  buttonGhost,
-  buttonPrimary,
-  cardBase,
-  inputBase,
-  labelBase,
-  pageHeader,
-  pageShell,
-  rowCard
-} from "../styles/uiTokens.js";
-import BrandLogo from "../components/BrandLogo.jsx";
+  contactInputClass,
+  contactLabelClass,
+  sectionEyebrowLightClass,
+  surfaceCardClass,
+  surfaceHoverClass
+} from "../styles/marketingTokens.js";
+import { buttonPrimary } from "../styles/uiTokens.js";
+import { resolvePostLoginRoute } from "../utils/roles.js";
 
 const portalHighlights = [
   {
-    title: "Project and quote status",
+    icon: (
+      <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="2" y="3" width="16" height="14" rx="2" />
+        <path d="M6 8h8M6 12h5" />
+      </svg>
+    ),
+    title: "Project & quote status",
     description: "Track scoping, milestones, and delivery phases in one place."
   },
   {
-    title: "Hosting and maintenance",
-    description: "Review active hosting tier, maintenance plan, and support coverage."
+    icon: (
+      <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M10 2a5 5 0 015 5v1h1a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V10a2 2 0 012-2h1V7a5 5 0 015-5z" />
+        <circle cx="10" cy="13" r="1.2" />
+      </svg>
+    ),
+    title: "Secure access",
+    description: "Invitation-only portal — your data stays private and role-controlled."
   },
   {
-    title: "Documents and deliverables",
+    icon: (
+      <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M4 4h12v2H4zM4 9h8v2H4zM4 14h6v2H4z" />
+      </svg>
+    ),
+    title: "Documents & deliverables",
     description: "Access files, approvals, and handoff notes without back-and-forth."
   },
   {
+    icon: (
+      <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="2" y="5" width="16" height="12" rx="2" />
+        <path d="M6 5V4a2 2 0 014 0v1M10 11v2" />
+        <circle cx="10" cy="10" r="1" />
+      </svg>
+    ),
     title: "Billing snapshots",
-    description: "Review invoices, payment milestones, and billing timelines in one view."
+    description: "Review invoices, payment milestones, and billing timelines."
   }
 ];
-
-const defaultRole = "customer";
-const allowedRoles = ["admin", "client", "customer"];
-
-const defaultForm = {
-  name: "",
-  email: "",
-  password: "",
-  confirmPassword: ""
-};
 
 const errorMessages = {
   "auth/invalid-credential": "Invalid email or password.",
   "auth/invalid-email": "Please enter a valid email address.",
-  "auth/email-already-in-use": "That email is already registered.",
-  "auth/weak-password": "Password must be at least 6 characters."
-};
-
-const formatRole = (role) => {
-  if (!role) {
-    return "";
-  }
-
-  return `${role.charAt(0).toUpperCase()}${role.slice(1)}`;
-};
-
-const normalizeRole = (role) => {
-  if (!role || typeof role !== "string") {
-    return defaultRole;
-  }
-  const normalized = role.trim().toLowerCase();
-  return allowedRoles.includes(normalized) ? normalized : defaultRole;
-};
-
-const resolveRoleFromClaims = (claims = {}) => {
-  if (claims.admin === true) {
-    return "admin";
-  }
-  if (typeof claims.role === "string") {
-    return normalizeRole(claims.role);
-  }
-  return "";
-};
-
-const resolveRoleFromProfile = (profile = {}) => {
-  if (profile.isAdmin === true || profile.admin === true) {
-    return "admin";
-  }
-  if (typeof profile.role === "string") {
-    return normalizeRole(profile.role);
-  }
-  return "";
-};
-
-const routeForRole = (role) => {
-  const routes = {
-    admin: "/admin",
-    client: "/client",
-    customer: "/customer"
-  };
-
-  return routes[role] || routes[defaultRole];
+  "auth/user-not-found": "No account found with that email.",
+  "auth/wrong-password": "Incorrect password.",
+  "auth/too-many-requests": "Too many attempts. Please try again later."
 };
 
 export default function Portal() {
-  const [authMode, setAuthMode] = useState("login");
-  const [formValues, setFormValues] = useState(defaultForm);
+  const [formValues, setFormValues] = useState({ email: "", password: "" });
   const [status, setStatus] = useState({ loading: false, error: "", message: "" });
+  const [resetMode, setResetMode] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
+  useInternalPageTitle(location.pathname);
 
-  const isRegister = authMode === "register";
+  // useAuthRole resolves from claims → org membership → users/{uid} doc
+  const { role, loading: roleLoading, uid } = useAuthRole();
 
-  const resolveUserRole = async (user) => {
-    if (!user) {
-      return defaultRole;
+  // Redirect once auth is resolved — use uid (not role) as the gate so first-time
+  // clients with no users/{uid} doc yet (role=null) still get sent to /client
+  useEffect(() => {
+    if (!roleLoading && uid) {
+      const from = location.state?.from;
+      const fromPath = from
+        ? `${from.pathname || ""}${from.search || ""}${from.hash || ""}`
+        : "";
+      const destination = resolvePostLoginRoute(role, fromPath);
+      navigate(destination, { replace: true });
     }
+  }, [role, roleLoading, uid, navigate, location]);
 
-    const userRef = doc(db, "users", user.uid);
-    const [snapshot, tokenResult] = await Promise.all([
-      getDoc(userRef),
-      getIdTokenResult(user)
-    ]);
-    const claimRole = resolveRoleFromClaims(tokenResult?.claims);
-    let resolvedRole = claimRole || defaultRole;
-
-    if (snapshot.exists()) {
-      const data = snapshot.data();
-      const profileRole = resolveRoleFromProfile(data);
-      if (profileRole) {
-        resolvedRole = claimRole || profileRole;
-      }
-    } else {
-      await setDoc(
-        userRef,
-        {
-          role: defaultRole,
-          displayName: user.displayName || "",
-          email: user.email || "",
-          createdAt: serverTimestamp()
-        },
-        { merge: true }
-      );
-    }
-
-    return resolvedRole;
-  };
-
-  const handleModeChange = (mode) => {
-    setAuthMode(mode);
-    setStatus({ loading: false, error: "", message: "" });
-    setFormValues((prev) => ({
-      ...prev,
-      password: "",
-      confirmPassword: ""
-    }));
-  };
-
-  const handleChange = (event) => {
-    const { name, value } = event.target;
+  const handleChange = (e) => {
+    const { name, value } = e.target;
     setFormValues((prev) => ({ ...prev, [name]: value }));
   };
 
-  const getErrorMessage = (error) => {
-    if (!error) {
-      return "Unable to authenticate. Please try again.";
+  const handleSignIn = async (e) => {
+    e.preventDefault();
+    setStatus({ loading: true, error: "", message: "" });
+    try {
+      // Sign in — useAuthRole will update and the useEffect above will redirect
+      await signInWithEmailAndPassword(auth, formValues.email, formValues.password);
+    } catch (err) {
+      const msg = errorMessages[err.code] || "Unable to sign in. Please try again.";
+      setStatus({ loading: false, error: msg, message: "" });
     }
-
-    return errorMessages[error.code] || "Unable to authenticate. Please try again.";
   };
 
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      if (!user) {
-        return;
-      }
-
-      try {
-        const resolvedRole = await resolveUserRole(user);
-        navigate(routeForRole(resolvedRole), { replace: true });
-      } catch (error) {
-        console.error("Failed to resolve user role:", error);
-      }
-    });
-
-    return unsubscribe;
-  }, [navigate]);
-
-  const handleSubmit = async (event) => {
-    event.preventDefault();
-    setStatus({ loading: true, error: "", message: "" });
-
-    const { name, email, password, confirmPassword } = formValues;
-
-    if (isRegister && password !== confirmPassword) {
-      setStatus({ loading: false, error: "Passwords do not match.", message: "" });
+  const handleResetPassword = async (e) => {
+    e.preventDefault();
+    if (!formValues.email.trim()) {
+      setStatus({ loading: false, error: "Enter your email address above first.", message: "" });
       return;
     }
-
+    setStatus({ loading: true, error: "", message: "" });
     try {
-      if (isRegister) {
-        const selectedRole = defaultRole;
-        const credential = await createUserWithEmailAndPassword(auth, email, password);
-        if (name.trim()) {
-          await updateProfile(credential.user, { displayName: name.trim() });
-        }
-        await setDoc(
-          doc(db, "users", credential.user.uid),
-          {
-            role: selectedRole,
-            displayName: name.trim() || credential.user.displayName || "",
-            email: credential.user.email || email,
-            createdAt: serverTimestamp()
-          },
-          { merge: true }
-        );
-        setStatus({
-          loading: false,
-          error: "",
-          message: `Account created as ${formatRole(selectedRole)}. Please sign in to access your portal.`
-        });
-        setAuthMode("login");
-        setFormValues((prev) => ({
-          ...prev,
-          password: "",
-          confirmPassword: ""
-        }));
-      } else {
-        const credential = await signInWithEmailAndPassword(auth, email, password);
-        const resolvedRole = await resolveUserRole(credential.user);
-
-        setStatus({
-          loading: false,
-          error: "",
-          message: `Signed in as ${formatRole(resolvedRole)}.`
-        });
-        navigate(routeForRole(resolvedRole), { replace: true });
-        setFormValues((prev) => ({ ...prev, password: "" }));
-      }
-    } catch (error) {
-      setStatus({ loading: false, error: getErrorMessage(error), message: "" });
+      await sendPasswordResetEmail(auth, formValues.email.trim());
+      setStatus({ loading: false, error: "", message: "Reset link sent — check your inbox." });
+      setResetMode(false);
+    } catch (err) {
+      const msg = errorMessages[err.code] || "Failed to send reset email.";
+      setStatus({ loading: false, error: msg, message: "" });
     }
   };
 
   return (
-    <div className={pageShell}>
-      <header className={pageHeader}>
-        <Link className={brandLink} to="/">
-          <BrandLogo />
-        </Link>
-        <div className="flex flex-wrap gap-3">
-          <a className={buttonPrimary} href="/#contact">
-            Request a quote
-          </a>
-          <Link className={buttonGhost} to="/">
-            Back to site
-          </Link>
-        </div>
-      </header>
+    <MarketingLayout>
+      {/* Hero split */}
+      <section className="grid items-center gap-12 py-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,480px)] lg:gap-16 lg:py-16">
 
-      <main>
-        <section className="grid items-start gap-10 py-16 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
-          <div>
-            <p className="font-mono text-xs uppercase tracking-[0.35em] text-deep-blue">
-              Client Portal
-            </p>
-            <h1 className="mt-4 font-serif text-4xl leading-tight sm:text-5xl">
-              Manage projects, hosting, and support in one secure workspace.
-            </h1>
-            <p className="mt-5 max-w-xl text-lg text-ink/80">
-              Your portal keeps delivery progress, billing, and support context aligned to your selected
-              plan. Sign in to stay synced with the Binary Baker team.
-            </p>
-            <div className="mt-6 grid gap-4 sm:grid-cols-2">
-              {portalHighlights.map((item) => (
-                <div
-                  key={item.title}
-                  className={rowCard}
-                >
-                  <h3 className="text-sm font-semibold">{item.title}</h3>
-                  <p className="mt-2 text-xs text-ink/60">{item.description}</p>
+        {/* Left — copy */}
+        <div className="reveal">
+          <p className={sectionEyebrowLightClass}>Client &amp; staff portal</p>
+          <h1 className="mt-4 font-serif text-4xl leading-[1.12] text-cream sm:text-5xl lg:text-[3.25rem]">
+            Your Binary Baker workspace.
+          </h1>
+          <p className="mt-5 max-w-lg text-[1rem] leading-relaxed text-cream/70">
+            Projects, billing, documents and support — all in one secure place. Sign in to stay synced with your team.
+          </p>
+
+          <ul className="mt-8 grid gap-3 sm:grid-cols-2">
+            {portalHighlights.map((item) => (
+              <li key={item.title} className={`${surfaceHoverClass} flex items-start gap-3 p-4`}>
+                <span className="mt-0.5 flex-shrink-0 text-blue">{item.icon}</span>
+                <div>
+                  <p className="text-sm font-semibold text-cream">{item.title}</p>
+                  <p className="mt-1 text-xs leading-relaxed text-cream/55">{item.description}</p>
                 </div>
-              ))}
-            </div>
-          </div>
+              </li>
+            ))}
+          </ul>
+        </div>
 
-          <div className={`${cardBase} bg-cream/95`}>
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="inline-flex rounded-full bg-ink/5 p-1 text-xs font-semibold uppercase tracking-[0.2em]">
-                <button
-                  type="button"
-                  className={`rounded-full px-4 py-2 transition ${
-                    authMode === "login"
-                      ? "bg-ink text-cream shadow-soft"
-                      : "text-ink/60 hover:text-ink"
-                  }`}
-                  onClick={() => handleModeChange("login")}
-                  disabled={status.loading}
-                >
-                  Login
-                </button>
-                <button
-                  type="button"
-                  className={`rounded-full px-4 py-2 transition ${
-                    authMode === "register"
-                      ? "bg-ink text-cream shadow-soft"
-                      : "text-ink/60 hover:text-ink"
-                  }`}
-                  onClick={() => handleModeChange("register")}
-                  disabled={status.loading}
-                >
-                  Register
-                </button>
-              </div>
-              <span className="font-mono text-xs uppercase tracking-[0.2em] text-ink/50">
-                {authMode === "login" ? "Welcome back" : "New here"}
-              </span>
+        {/* Right — form card */}
+        <div className="reveal">
+          <div className={`${surfaceCardClass} relative overflow-hidden p-8`}>
+            {/* Subtle gradient accent in the card */}
+            <div className="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-blue/10 blur-3xl" />
+            <div className="pointer-events-none absolute -bottom-10 -left-10 h-32 w-32 rounded-full bg-violet/10 blur-3xl" />
+
+            <div className="relative">
+              <p className="font-mono text-[0.62rem] uppercase tracking-[0.3em] text-cream/45">
+                {resetMode ? "Reset password" : "Sign in"}
+              </p>
+              <p className="mt-1.5 text-xl font-semibold text-cream">
+                {resetMode ? "Forgot your password?" : "Welcome back"}
+              </p>
+              <p className="mt-1 text-sm text-cream/55">
+                {resetMode
+                  ? "Enter your email and we'll send a reset link."
+                  : "Access is by invitation only."}
+              </p>
             </div>
 
-            <form className="mt-6 grid gap-4" onSubmit={handleSubmit}>
-              {isRegister && (
-                <label className={labelBase}>
-                  Full name
+            {!resetMode ? (
+              <form className="relative mt-7 grid gap-5" onSubmit={handleSignIn}>
+                <label className={contactLabelClass}>
+                  Email address
                   <input
-                    className={inputBase}
-                    type="text"
-                    name="name"
-                    placeholder="Thando Mokoena"
-                    autoComplete="name"
-                    value={formValues.name}
+                    className={contactInputClass}
+                    type="email"
+                    name="email"
+                    placeholder="you@company.co.za"
+                    autoComplete="email"
+                    value={formValues.email}
                     onChange={handleChange}
                     required
                   />
                 </label>
-              )}
-              <label className={labelBase}>
-                Email
-                <input
-                  className={inputBase}
-                  type="email"
-                  name="email"
-                  placeholder="thando@company.co.za"
-                  autoComplete="email"
-                  value={formValues.email}
-                  onChange={handleChange}
-                  required
-                />
-              </label>
-              <label className={labelBase}>
-                Password
-                <input
-                  className={inputBase}
-                  type="password"
-                  name="password"
-                  placeholder="Enter your password"
-                  autoComplete={isRegister ? "new-password" : "current-password"}
-                  value={formValues.password}
-                  onChange={handleChange}
-                  required
-                />
-              </label>
-              {isRegister && (
-                <label className={labelBase}>
-                  Confirm password
+                <label className={contactLabelClass}>
+                  Password
                   <input
-                    className={inputBase}
+                    className={contactInputClass}
                     type="password"
-                    name="confirmPassword"
-                    placeholder="Re-enter your password"
-                    autoComplete="new-password"
-                    value={formValues.confirmPassword}
+                    name="password"
+                    placeholder="Your password"
+                    autoComplete="current-password"
+                    value={formValues.password}
                     onChange={handleChange}
                     required
                   />
                 </label>
-              )}
-              {isRegister && (
-                <p className="text-xs text-ink/60">
-                  New accounts are created as Customers. Admins assign Client or Admin roles.
-                </p>
-              )}
-              <button
-                className={`${buttonPrimary} ${status.loading ? "cursor-not-allowed opacity-70" : ""}`}
-                type="submit"
-                disabled={status.loading}
-              >
-                {status.loading
-                  ? "Working..."
-                  : authMode === "login"
-                    ? "Sign in"
-                    : "Create account"}
-              </button>
-              {status.error && (
-                <p className="rounded-[12px] border border-ink/15 bg-white px-3 py-2 text-sm text-ink">
-                  {status.error}
-                </p>
-              )}
-              {status.message && (
-                <p className="rounded-[12px] border border-blue/30 bg-blue/10 px-3 py-2 text-sm text-ink">
-                  {status.message}
-                </p>
-              )}
-            </form>
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-ink/60">
-              <span>Secure access for active projects and support history.</span>
-              <a
-                className="text-ink underline decoration-ink/30 underline-offset-4"
-                href="mailto:bradley@binarybaker.co.za"
-              >
-                Need access help?
-              </a>
-            </div>
+
+                <button
+                  className={`${buttonPrimary} w-full justify-center py-3 text-[0.95rem] ${status.loading ? "cursor-not-allowed opacity-60" : ""}`}
+                  type="submit"
+                  disabled={status.loading}
+                >
+                  {status.loading ? "Signing in..." : "Sign in"}
+                </button>
+
+                {status.error && (
+                  <p className="rounded-[10px] border border-rose-500/25 bg-rose-500/10 px-3 py-2.5 text-sm text-rose-300">
+                    {status.error}
+                  </p>
+                )}
+                {status.message && (
+                  <p className="rounded-[10px] border border-blue/30 bg-blue/10 px-3 py-2.5 text-sm text-blue">
+                    {status.message}
+                  </p>
+                )}
+
+                <div className="flex items-center justify-between text-xs text-cream/40">
+                  <button
+                    type="button"
+                    className="transition-colors hover:text-cream/70"
+                    onClick={() => {
+                      setResetMode(true);
+                      setStatus({ loading: false, error: "", message: "" });
+                    }}
+                  >
+                    Forgot password?
+                  </button>
+                  <a
+                    className="transition-colors hover:text-cream/70"
+                    href="mailto:bradley@binarybaker.co.za"
+                  >
+                    Need access?
+                  </a>
+                </div>
+              </form>
+            ) : (
+              <form className="relative mt-7 grid gap-5" onSubmit={handleResetPassword}>
+                <label className={contactLabelClass}>
+                  Email address
+                  <input
+                    className={contactInputClass}
+                    type="email"
+                    name="email"
+                    placeholder="you@company.co.za"
+                    autoComplete="email"
+                    value={formValues.email}
+                    onChange={handleChange}
+                    required
+                  />
+                </label>
+
+                <button
+                  className={`${buttonPrimary} w-full justify-center py-3 text-[0.95rem] ${status.loading ? "cursor-not-allowed opacity-60" : ""}`}
+                  type="submit"
+                  disabled={status.loading}
+                >
+                  {status.loading ? "Sending..." : "Send reset link"}
+                </button>
+
+                {status.error && (
+                  <p className="rounded-[10px] border border-rose-500/25 bg-rose-500/10 px-3 py-2.5 text-sm text-rose-300">
+                    {status.error}
+                  </p>
+                )}
+                {status.message && (
+                  <p className="rounded-[10px] border border-blue/30 bg-blue/10 px-3 py-2.5 text-sm text-blue">
+                    {status.message}
+                  </p>
+                )}
+
+                <button
+                  type="button"
+                  className="text-left text-xs text-cream/40 transition-colors hover:text-cream/70"
+                  onClick={() => {
+                    setResetMode(false);
+                    setStatus({ loading: false, error: "", message: "" });
+                  }}
+                >
+                  ← Back to sign in
+                </button>
+              </form>
+            )}
           </div>
-        </section>
-      </main>
-    </div>
+        </div>
+      </section>
+    </MarketingLayout>
   );
 }

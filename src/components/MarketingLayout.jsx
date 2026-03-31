@@ -10,6 +10,7 @@ const navItems = [
   { to: "/", label: "Home" },
   { to: "/services", label: "Services" },
   { to: "/portfolio", label: "Portfolio" },
+  { to: "/blog", label: "Blog" },
   { to: "/about", label: "About" },
   { to: "/contact", label: "Contact" },
 ];
@@ -17,8 +18,10 @@ const navItems = [
 const footerLinks = [
   { to: "/services", label: "Services" },
   { to: "/portfolio", label: "Portfolio" },
+  { to: "/blog", label: "Blog" },
   { to: "/about", label: "About" },
   { to: "/privacy-policy", label: "Privacy Policy" },
+  { to: "/portal", label: "Client Login" },
 ];
 
 export default function MarketingLayout({ children }) {
@@ -51,6 +54,12 @@ export default function MarketingLayout({ children }) {
           </nav>
 
           <div className="flex items-center gap-3">
+            <Link
+              className="hidden text-sm font-semibold text-cream/50 transition-colors hover:text-cream lg:inline-flex"
+              to="/portal"
+            >
+              Login
+            </Link>
             <Link
               className={`${buttonPrimary} hidden lg:inline-flex`}
               to="/free-quote"
@@ -91,13 +100,20 @@ export default function MarketingLayout({ children }) {
                 </Link>
               ))}
             </nav>
-            <div className="px-5 py-4">
+            <div className="grid gap-3 px-5 py-4">
               <Link
                 className={`${buttonPrimary} w-full`}
                 to="/free-quote"
                 onClick={closeMobileMenu}
               >
                 Get a Free Quote
+              </Link>
+              <Link
+                className="w-full text-center text-sm font-semibold text-cream/50 transition-colors hover:text-cream"
+                to="/portal"
+                onClick={closeMobileMenu}
+              >
+                Login
               </Link>
             </div>
           </div>
@@ -110,7 +126,7 @@ export default function MarketingLayout({ children }) {
 
         <p className={`reveal ${trustStripClass} mt-16`}>
           <span className="mr-2 inline-block text-blue">✦</span>
-          Helping South African businesses move faster with better websites and software.
+          Helping South African businesses grow through graphic design, SEO, websites, mobile apps, and custom software.
           <span className="ml-2 inline-block text-blue">✦</span>
         </p>
 
@@ -118,10 +134,10 @@ export default function MarketingLayout({ children }) {
           <div>
             <p className="font-serif text-base font-bold text-cream">Binary Baker</p>
             <p className="mt-1.5 font-mono text-[0.62rem] uppercase tracking-[0.28em] text-cream/35">
-              Web &amp; software solutions · Gauteng
+              Design, SEO, websites &amp; software · Gauteng
             </p>
             <p className="mt-3 text-[0.85rem] leading-relaxed text-cream/50">
-              Websites, web apps, and custom software — built to speed up and simplify how your business runs.
+              Graphic design, SEO, mobile apps, websites, and custom software — built to help your business look better, get found, and run smoother.
             </p>
           </div>
           <div>

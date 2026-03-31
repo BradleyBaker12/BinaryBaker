@@ -1,37 +1,27 @@
 import { Link } from "react-router-dom";
 import MarketingLayout from "../components/MarketingLayout.jsx";
 import RelatedPages from "../components/RelatedPages.jsx";
-import GradientCtaStrip from "../components/marketing/GradientCtaStrip.jsx";
 import HeroSplitSection from "../components/marketing/HeroSplitSection.jsx";
 import { getSeoRoute } from "../seo/routes.js";
 import useSeoPage from "../seo/useSeoPage.js";
-import {
-  sectionEyebrowLightClass,
-  sectionHeadingClass,
-  sectionSubheadingClass,
-  surfaceCardClass,
-  surfaceHoverClass
-} from "../styles/marketingTokens.js";
-import { buttonGhost } from "../styles/uiTokens.js";
+import { CtaStrip } from "../ds";
+
+// ─── Icons ───────────────────────────────────────────────────────────────────
 
 const IcoMonitor = () => (
   <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-    <rect x="2" y="3" width="16" height="11" rx="1.5" />
-    <path d="M6 18h8M10 14v4" />
+    <rect x="2" y="3" width="16" height="11" rx="1.5" /><path d="M6 18h8M10 14v4" />
   </svg>
 );
 const IcoGrid = () => (
   <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-    <rect x="2" y="2" width="7" height="7" rx="1" />
-    <rect x="11" y="2" width="7" height="7" rx="1" />
-    <rect x="2" y="11" width="7" height="7" rx="1" />
-    <rect x="11" y="11" width="7" height="7" rx="1" />
+    <rect x="2" y="2" width="7" height="7" rx="1" /><rect x="11" y="2" width="7" height="7" rx="1" />
+    <rect x="2" y="11" width="7" height="7" rx="1" /><rect x="11" y="11" width="7" height="7" rx="1" />
   </svg>
 );
 const IcoBag = () => (
   <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M6 2h8l2 5H4L6 2z" />
-    <path d="M4 7h12v10a1 1 0 01-1 1H5a1 1 0 01-1-1V7z" />
+    <path d="M6 2h8l2 5H4L6 2z" /><path d="M4 7h12v10a1 1 0 01-1 1H5a1 1 0 01-1-1V7z" />
     <path d="M8 11a2 2 0 104 0" />
   </svg>
 );
@@ -41,81 +31,97 @@ const IcoWrench = () => (
     <path d="M10 2v2M10 16v2M3.51 5.51l1.42 1.42M15.07 14.07l1.42 1.42M2 10h2M16 10h2M3.51 14.49l1.42-1.42M15.07 5.93l1.42-1.42" />
   </svg>
 );
-const IcoClipboard = () => (
+const IcoPalette = () => (
   <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M8 3H5a1 1 0 00-1 1v12a1 1 0 001 1h10a1 1 0 001-1V4a1 1 0 00-1-1h-3" />
-    <rect x="7" y="1" width="6" height="4" rx="1" />
-    <path d="M7 10h6M7 14h4" />
+    <path d="M10 2a8 8 0 100 16h1.2a1.8 1.8 0 001.8-1.8c0-.87-.6-1.6-1.42-1.77l-.28-.05a1.8 1.8 0 01-1.5-1.77V12a2 2 0 012-2h1a5 5 0 000-10h-3z" />
+    <circle cx="6.2" cy="7" r="0.7" />
+    <circle cx="8.7" cy="5.6" r="0.7" />
+    <circle cx="6.7" cy="10.2" r="0.7" />
   </svg>
 );
-const IcoCode = () => (
+const IcoSearch = () => (
   <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M7 7L3 10l4 4M13 7l4 3-4 4M11 4l-2 12" />
+    <circle cx="8.5" cy="8.5" r="4.5" />
+    <path d="M12 12l4 4" />
+    <path d="M8.5 6.5v4M6.5 8.5h4" />
   </svg>
 );
-const IcoRocket = () => (
+const IcoPhone = () => (
   <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M10 2c0 0-6 5-6 10a6 6 0 0012 0C16 7 10 2 10 2z" />
-    <circle cx="10" cy="12" r="2" />
-    <path d="M7 17l-2 2M13 17l2 2" />
+    <rect x="6" y="2.5" width="8" height="15" rx="2" />
+    <path d="M9 5h2M8.5 14.5h3" />
   </svg>
 );
+
+// ─── Data ─────────────────────────────────────────────────────────────────────
 
 const serviceCards = [
   {
     id: "01",
     to: "/services/website-design-development",
-    title: "Website Design & Development",
-    summary: "A proper website — fast, clean, works on mobile, and designed to get you more customers.",
-    points: ["Custom design", "Mobile-first build", "SEO foundations included"],
-    Icon: IcoMonitor,
+    title: "Graphic Design",
+    summary: "Brand visuals, campaign graphics, and digital assets that keep your business looking sharp and consistent.",
+    points: ["Brand visuals", "Marketing collateral", "Social assets"],
+    Icon: IcoPalette,
   },
   {
     id: "02",
-    to: "/services/business-systems",
-    title: "Custom Business Software",
-    summary: "Got a process that's slow, messy, or stuck in spreadsheets? We turn it into software that actually works.",
-    points: ["Web apps and portals", "Automation and workflows", "Custom admin tools"],
-    Icon: IcoGrid,
+    to: "/services/website-design-development",
+    title: "SEO",
+    summary: "Technical SEO, on-page improvements, and content structure to help the right people find you online.",
+    points: ["Technical SEO", "On-page improvements", "Content structure"],
+    Icon: IcoSearch,
   },
   {
     id: "03",
-    to: "/services/ecommerce-integrations",
-    title: "E-Commerce & Integrations",
-    summary: "Sell online with a proper checkout — not a bolted-on plugin that breaks on weekends.",
-    points: ["Secure payments", "Product management", "Third-party integrations"],
-    Icon: IcoBag,
+    to: "/services/business-systems",
+    title: "Mobile Applications",
+    summary: "Apps for staff or customers that connect properly with your processes, data, and operations.",
+    points: ["Customer apps", "Internal apps", "Connected systems"],
+    Icon: IcoPhone,
   },
   {
     id: "04",
-    to: "/services/website-maintenance",
-    title: "Website Maintenance",
-    summary: "We handle updates, fixes, and keeping things running so you don't have to think about it.",
-    points: ["Regular updates", "Performance monitoring", "Fast turnaround on fixes"],
-    Icon: IcoWrench,
-  }
+    to: "/services/website-design-development",
+    title: "Websites",
+    summary: "Fast, clear websites designed to communicate what you do properly and turn visitors into enquiries.",
+    points: ["Custom websites", "Mobile-first build", "Conversion-focused pages"],
+    Icon: IcoMonitor,
+  },
+  {
+    id: "05",
+    to: "/services/business-systems",
+    title: "Custom Software",
+    summary: "Systems, portals, dashboards, and tools built around how your business actually works.",
+    points: ["Portals & dashboards", "Workflow automation", "Custom tooling"],
+    Icon: IcoGrid,
+  },
 ];
 
 const deliverySteps = [
   {
     step: "01",
     title: "You tell us what you need",
-    detail: "Fill in the quote form or send us a message. We'll review what you're after and come back to you.",
-    Icon: IcoClipboard,
+    detail: "Fill in the quote form or send us a message. We review it and come back within 48 hours.",
   },
   {
     step: "02",
-    title: "We build it",
-    detail: "Work happens in stages so you can see progress and give feedback before it's done.",
-    Icon: IcoCode,
+    title: "We issue a fixed quote",
+    detail: "No hourly rates. A straight number before we touch anything — you decide before we start.",
   },
   {
     step: "03",
-    title: "It goes live",
-    detail: "We handle deployment, make sure everything works, and hand it over clearly. Support available after.",
-    Icon: IcoRocket,
-  }
+    title: "Build with staging access",
+    detail: "You review progress at every stage. Nothing is hidden, nothing is a surprise.",
+  },
+  {
+    step: "04",
+    title: "Go live + handover",
+    detail: "We handle deployment, make sure everything works, and hand it over clearly.",
+  },
 ];
+
+// ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function Services() {
   const page = getSeoRoute("services");
@@ -124,75 +130,113 @@ export default function Services() {
   return (
     <MarketingLayout>
       <HeroSplitSection
-        eyebrow="Services"
-        title="Websites, web apps, and custom business software."
-        description="We build what your business actually needs — not what fits a template. A website, a custom ordering system, a client portal, or all three."
-        quickSummary={page.quickSummary}
+        breadcrumbs={page.breadcrumbs}
+        eyebrow="What we build"
+        title="Graphic design, SEO, mobile apps, websites, and custom software."
+        description="If it needs to look better, rank better, or work better, we scope it clearly, quote it properly, and build it with intent."
         primaryAction={{ to: "/free-quote", label: "Get a free quote" }}
         secondaryAction={{ to: "/contact", label: "Ask a question" }}
+        stats={[
+          { value: "Fixed price", label: "always quoted upfront" },
+          { value: "5 focus areas", label: "one studio" },
+        ]}
         panel={{
-          eyebrow: "How it works",
-          title: "We quote before we build. Always.",
-          body: "No hourly rates, no generic packages. Tell us what you need and we'll come back with a straight number.",
-          points: ["Free quote, no obligation", "Built around your actual requirements", "You know the price before we start"]
+          type: "workflow",
+          label: "How every project runs",
+          steps: [
+            { title: "Discovery",             detail: "Define your goals, audience, and what a successful outcome looks like." },
+            { title: "Fixed Quote",           detail: "No hourly rates. A straight number before we touch anything — you decide." },
+            { title: "Build with Staging",    detail: "You review progress at every stage on a live staging environment." },
+            { title: "Go Live + Handover",    detail: "Deployment, domain setup, testing, and a clean post-launch handover." },
+          ],
         }}
       />
 
-      <section className="reveal py-14 sm:py-16">
-        <div className={`${surfaceCardClass} p-6 sm:p-8`}>
-          <h2 className={sectionHeadingClass}>Pick a service</h2>
-          <div className="mt-6 grid gap-4 lg:grid-cols-2">
-            {serviceCards.map((item) => (
-              <article key={item.to} className={`${surfaceHoverClass} p-5`}>
-                <div className="flex items-center gap-3">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-[8px] border border-blue/20 bg-blue/[0.08] text-blue">
-                    <item.Icon />
-                  </div>
-                  <p className="font-mono text-xs text-blue/60">{item.id}</p>
-                </div>
-                <h3 className={`mt-3 ${sectionSubheadingClass}`}>{item.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-cream/68">{item.summary}</p>
-                <ul className="mt-4 grid gap-2 text-sm text-cream/65">
-                  {item.points.map((point) => (
-                    <li key={point} className="flex items-start gap-2">
-                      <span className="mt-2 h-1.5 w-1.5 rounded-full bg-violet/70"></span>
-                      <span>{point}</span>
-                    </li>
+      {/* ── Services ── */}
+      <section className="reveal border-t border-cream/[0.07] py-16 sm:py-20">
+        <div className="mb-12">
+          <p className="mb-3 font-mono text-[0.62rem] uppercase tracking-[0.32em] text-blue/80">Services</p>
+          <h2 className="font-sans text-3xl font-bold tracking-tight text-cream sm:text-4xl">Everything your business needs online</h2>
+          <p className="mt-3 max-w-xl text-base text-cream/45">One studio, five core offers across design, search, apps, websites, and custom software.</p>
+        </div>
+
+        <div className="divide-y divide-cream/[0.07]">
+          {serviceCards.map((item) => (
+            <Link
+              key={item.to}
+              to={item.to}
+              className="group -mx-2 flex items-start gap-6 px-2 py-8 transition-colors hover:bg-cream/[0.025]"
+            >
+              {/* Number */}
+              <span className="w-12 shrink-0 font-mono text-4xl font-bold leading-none text-cream/[0.06] transition-colors group-hover:text-cream/[0.11] sm:text-5xl">
+                {item.id}
+              </span>
+
+              {/* Icon */}
+              <div className="mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-blue/20 bg-blue/[0.07] text-blue transition group-hover:border-blue/40 group-hover:bg-blue/[0.12]">
+                <item.Icon />
+              </div>
+
+              {/* Text */}
+              <div className="min-w-0 flex-1">
+                <h3 className="font-sans text-lg font-bold text-cream/90 transition group-hover:text-blue">
+                  {item.title}
+                </h3>
+                <p className="mt-1.5 max-w-lg text-sm leading-relaxed text-cream/45">{item.summary}</p>
+                <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1">
+                  {item.points.map((p) => (
+                    <span key={p} className="font-mono text-[0.65rem] uppercase tracking-wider text-cream/25">{p}</span>
                   ))}
-                </ul>
-                <Link className={`${buttonGhost} mt-5`} to={item.to}>
-                  View {item.title}
-                </Link>
-              </article>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="reveal py-12 sm:py-14">
-        <div className={`${surfaceCardClass} p-6 sm:p-8`}>
-          <h2 className={sectionHeadingClass}>How a project actually runs</h2>
-          <div className="mt-6 grid gap-4 sm:grid-cols-3">
-            {deliverySteps.map((step) => (
-              <article key={step.step} className={`${surfaceHoverClass} p-5`}>
-                <div className="flex items-center gap-3">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-[8px] border border-violet/20 bg-violet/[0.08] text-violet">
-                    <step.Icon />
-                  </div>
-                  <p className="font-mono text-xs text-violet/60">{step.step}</p>
                 </div>
-                <h3 className={`mt-3 ${sectionSubheadingClass}`}>{step.title}</h3>
-                <p className="mt-2 text-sm text-cream/65">{step.detail}</p>
-              </article>
-            ))}
-          </div>
+              </div>
+
+              {/* Arrow */}
+              <span className="mt-1 shrink-0 text-cream/20 transition duration-200 group-hover:translate-x-1 group-hover:text-blue" aria-hidden="true">
+                →
+              </span>
+            </Link>
+          ))}
+        </div>
+
+        <p className="mt-8 text-sm leading-relaxed text-cream/45">
+          Need e-commerce or ongoing support as well? We also handle{" "}
+          <Link className="font-semibold text-cream/70 underline underline-offset-2 hover:text-cream transition" to="/services/ecommerce-integrations">
+            e-commerce builds
+          </Link>{" "}
+          and{" "}
+          <Link className="font-semibold text-cream/70 underline underline-offset-2 hover:text-cream transition" to="/services/website-maintenance">
+            website maintenance
+          </Link>.
+        </p>
+      </section>
+
+      {/* ── How it runs ── */}
+      <section className="reveal border-t border-cream/[0.07] py-16 sm:py-20">
+        <div className="mb-12">
+          <p className="mb-3 font-mono text-[0.62rem] uppercase tracking-[0.32em] text-blue/80">Process</p>
+          <h2 className="font-sans text-3xl font-bold tracking-tight text-cream sm:text-4xl">How a project actually runs</h2>
+        </div>
+
+        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
+          {deliverySteps.map((step) => (
+            <div key={step.step}>
+              <span className="block font-mono text-[4.5rem] font-bold leading-none text-cream/[0.04] select-none">
+                {step.step}
+              </span>
+              <h3 className="mt-3 font-semibold text-cream/85">{step.title}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-cream/45">{step.detail}</p>
+            </div>
+          ))}
         </div>
       </section>
 
-      <GradientCtaStrip
-        text="Not sure what you need? Tell us what you're trying to do and we'll figure out the right approach."
-        actionTo="/free-quote"
-        actionLabel="Start with a free quote"
+      <CtaStrip
+        variant="gradient"
+        eyebrow="Not sure what you need?"
+        heading="Tell us what you're trying to do."
+        body="We'll figure out the right approach and come back with a clear plan."
+        primaryLabel="Start with a free quote"
+        primaryHref="/free-quote"
       />
 
       <RelatedPages pageId="services" />

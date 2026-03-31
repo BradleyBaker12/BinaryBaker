@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.nightlyInvoiceSweep = exports.handleStripeWebhook = exports.createCheckoutSession = exports.servePublicInvoice = exports.billingGetPublicInvoice = exports.createPublicInvoiceLink = exports.billingSendInvoice = exports.billingGetInvoice = exports.billingUpdateInvoiceDraft = exports.billingCreateInvoiceDraft = void 0;
+exports.clientActivateAccount = exports.clientVerifyInviteToken = exports.clientSendInvite = exports.nightlyInvoiceSweep = exports.handleStripeWebhook = exports.createCheckoutSession = exports.servePublicInvoice = exports.billingGetPublicInvoice = exports.createPublicInvoiceLink = exports.billingSendInvoice = exports.billingGetInvoice = exports.billingUpdateInvoiceDraft = exports.billingCreateInvoiceDraft = void 0;
 var invoices_1 = require("./billing/invoices");
 Object.defineProperty(exports, "billingCreateInvoiceDraft", { enumerable: true, get: function () { return invoices_1.billingCreateInvoiceDraft; } });
 Object.defineProperty(exports, "billingUpdateInvoiceDraft", { enumerable: true, get: function () { return invoices_1.billingUpdateInvoiceDraft; } });
@@ -15,4 +15,8 @@ Object.defineProperty(exports, "createCheckoutSession", { enumerable: true, get:
 Object.defineProperty(exports, "handleStripeWebhook", { enumerable: true, get: function () { return payments_1.handleStripeWebhook; } });
 var scheduler_1 = require("./billing/scheduler");
 Object.defineProperty(exports, "nightlyInvoiceSweep", { enumerable: true, get: function () { return scheduler_1.nightlyInvoiceSweep; } });
+var invite_1 = require("./clients/invite");
+Object.defineProperty(exports, "clientSendInvite", { enumerable: true, get: function () { return invite_1.clientSendInvite; } });
+Object.defineProperty(exports, "clientVerifyInviteToken", { enumerable: true, get: function () { return invite_1.clientVerifyInviteToken; } });
+Object.defineProperty(exports, "clientActivateAccount", { enumerable: true, get: function () { return invite_1.clientActivateAccount; } });
 // TODO: Initialize firebase-admin here when migrating functions to TypeScript.

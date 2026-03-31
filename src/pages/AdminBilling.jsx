@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { doc, serverTimestamp, updateDoc } from "firebase/firestore";
+import { doc, serverTimestamp, Timestamp, updateDoc } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { useOutletContext } from "react-router-dom";
 import Dialog from "../components/Dialog.jsx";
@@ -20,7 +20,7 @@ import {
 
 const defaultCurrency = "ZAR";
 
-const defaultInvoiceForm = {
+const defaultForm = {
   title: "",
   clientId: "",
   projectId: "",
@@ -30,222 +30,138 @@ const defaultInvoiceForm = {
   note: ""
 };
 
-const formatStatusLabel = (status) => {
-  if (!status) {
-    return "Unknown";
-  }
-  return status
-    .replace(/_/g, " ")
-    .replace(/\b\w/g, (match) => match.toUpperCase());
+const formatStatus = (s) =>
+  String(s || "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+
+const normalizeStatus = (s) => {
+  if (!s) return invoiceStatuses[0];
+  if (invoiceStatuses.includes(s)) return s;
+  const n = String(s).toLowerCase().replace(/\s+/g, "_");
+  return invoiceStatuses.includes(n) ? n : invoiceStatuses[0];
 };
 
-const normalizeInvoiceStatus = (status) => {
-  if (!status) {
-    return invoiceStatuses[0];
-  }
-  if (invoiceStatuses.includes(status)) {
-    return status;
-  }
-  const normalized = String(status).toLowerCase().replace(/\s+/g, "_");
-  if (invoiceStatuses.includes(normalized)) {
-    return normalized;
-  }
-  if (normalized === "draft") {
-    return "draft";
-  }
-  if (normalized === "sent") {
-    return "sent";
-  }
-  if (normalized === "paid") {
-    return "paid";
-  }
-  if (normalized === "overdue") {
-    return "overdue";
-  }
-  return invoiceStatuses[0];
+const parseMinor = (v) => {
+  if (!v) return 0;
+  const n = Number(String(v).replace(/[^0-9.]/g, ""));
+  return Number.isNaN(n) ? 0 : Math.round(n * 100);
 };
 
-const parseAmountToMinor = (value) => {
-  if (!value) {
-    return 0;
-  }
-  const normalized = String(value).replace(/[^0-9.]/g, "");
-  if (!normalized) {
-    return 0;
-  }
-  const parsed = Number(normalized);
-  if (Number.isNaN(parsed)) {
-    return 0;
-  }
-  return Math.round(parsed * 100);
-};
-
-const formatCurrency = (amountMinor, currency = defaultCurrency) => {
-  const amount = (amountMinor || 0) / 100;
+const formatCurrency = (minor, currency = defaultCurrency) => {
+  const amount = (minor || 0) / 100;
   try {
     return new Intl.NumberFormat("en-ZA", { style: "currency", currency }).format(amount);
-  } catch (error) {
+  } catch {
     return `${currency} ${amount.toFixed(2)}`;
   }
 };
 
-const formatDate = (value) => {
-  if (!value) {
-    return "TBD";
-  }
-  if (typeof value === "string") {
-    return value;
-  }
-  if (typeof value.toDate === "function") {
-    return value.toDate().toISOString().slice(0, 10);
-  }
-  if (typeof value.seconds === "number") {
-    return new Date(value.seconds * 1000).toISOString().slice(0, 10);
-  }
+const formatDate = (v) => {
+  if (!v) return "TBD";
+  if (typeof v === "string") return v;
+  if (typeof v.toDate === "function") return v.toDate().toISOString().slice(0, 10);
+  if (typeof v.seconds === "number") return new Date(v.seconds * 1000).toISOString().slice(0, 10);
   return "TBD";
 };
 
-const toDateInputValue = (value) => {
-  if (!value) {
-    return "";
-  }
-  if (typeof value === "string") {
-    return value;
-  }
-  if (typeof value.toDate === "function") {
-    return value.toDate().toISOString().slice(0, 10);
-  }
-  if (typeof value.seconds === "number") {
-    return new Date(value.seconds * 1000).toISOString().slice(0, 10);
-  }
+const toDateInput = (v) => {
+  if (!v) return "";
+  if (typeof v === "string") return v;
+  if (typeof v.toDate === "function") return v.toDate().toISOString().slice(0, 10);
+  if (typeof v.seconds === "number") return new Date(v.seconds * 1000).toISOString().slice(0, 10);
   return "";
 };
 
 const buildClientSnapshot = (client) => {
-  if (!client) {
-    return { name: "Unknown client" };
-  }
-  const primaryEmail =
-    Array.isArray(client.emails) && client.emails.length > 0
-      ? client.emails[0]
-      : client.email || "";
-  const snapshot = {
-    name: client.name || client.companyName || "Client"
+  if (!client) return { name: "Unknown client" };
+  const email =
+    Array.isArray(client.emails) && client.emails.length > 0 ? client.emails[0] : client.email || "";
+  return {
+    name: client.name || client.companyName || "Client",
+    ...(email && { email }),
+    ...(client.taxNumber && { taxNumber: client.taxNumber }),
+    ...(client.billingAddress && { billingAddress: client.billingAddress })
   };
-  if (primaryEmail) {
-    snapshot.email = primaryEmail;
-  }
-  if (client.taxNumber) {
-    snapshot.taxNumber = client.taxNumber;
-  }
-  if (client.billingAddress) {
-    snapshot.billingAddress = client.billingAddress;
-  }
-  return snapshot;
 };
 
 export default function AdminBilling() {
   const { invoices, projects, clients, orgId } = useOutletContext();
-  const [invoiceForm, setInvoiceForm] = useState(defaultInvoiceForm);
+  const [showCreate, setShowCreate] = useState(false);
+  const [form, setForm] = useState(defaultForm);
   const [editingInvoice, setEditingInvoice] = useState(null);
-  const [editForm, setEditForm] = useState(defaultInvoiceForm);
+  const [editForm, setEditForm] = useState(defaultForm);
   const hasProjects = projects.length > 0;
-  const canCreateInvoice = hasProjects && Boolean(orgId);
+  const canCreate = hasProjects && Boolean(orgId);
 
-  const projectLookup = useMemo(() => {
-    return projects.reduce((acc, project) => {
-      acc[project.id] = project;
-      return acc;
-    }, {});
-  }, [projects]);
+  const projectLookup = useMemo(
+    () => projects.reduce((acc, p) => { acc[p.id] = p; return acc; }, {}),
+    [projects]
+  );
+  const clientLookup = useMemo(
+    () => clients.reduce((acc, c) => { acc[c.id] = c; return acc; }, {}),
+    [clients]
+  );
 
-  const clientLookup = useMemo(() => {
-    return clients.reduce((acc, client) => {
-      acc[client.id] = client;
-      return acc;
-    }, {});
-  }, [clients]);
+  const handleChange = (e) => setForm((p) => ({ ...p, [e.target.name]: e.target.value }));
+  const handleEditChange = (e) => setEditForm((p) => ({ ...p, [e.target.name]: e.target.value }));
 
-  const handleInvoiceChange = (event) => {
-    const { name, value } = event.target;
-    setInvoiceForm((prev) => ({ ...prev, [name]: value }));
-  };
-
-  const handleInvoiceSubmit = async (event) => {
-    event.preventDefault();
-    const trimmedAmount = invoiceForm.amount.trim();
-    if (!orgId || !invoiceForm.projectId || !invoiceForm.clientId || !trimmedAmount) {
-      return;
-    }
-
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!orgId || !form.projectId || !form.clientId || !form.amount.trim()) return;
     try {
-      const client = clientLookup[invoiceForm.clientId];
-      const unitPriceMinor = parseAmountToMinor(trimmedAmount);
+      const client = clientLookup[form.clientId];
+      const unitPriceMinor = parseMinor(form.amount);
       const lineItem = {
         itemId: null,
-        name: invoiceForm.title.trim() || "Line item",
+        name: form.title.trim() || "Line item",
         description: "",
         quantity: 1,
         unitPriceMinor,
         taxId: null
       };
-      const dueDate = invoiceForm.dueDate ? invoiceForm.dueDate : undefined;
-      const createInvoiceDraft = httpsCallable(functions, "billingCreateInvoiceDraft");
-      await createInvoiceDraft({
+      const createDraft = httpsCallable(functions, "billingCreateInvoiceDraft");
+      await createDraft({
         orgId,
-        clientId: invoiceForm.clientId,
-        projectId: invoiceForm.projectId,
+        clientId: form.clientId,
+        projectId: form.projectId,
         issueDate: new Date().toISOString(),
-        dueDate,
+        dueDate: form.dueDate || undefined,
         currency: client?.currencyOverride || defaultCurrency,
         lineItems: [lineItem],
-        notes: invoiceForm.note.trim()
+        notes: form.note.trim()
       });
-      setInvoiceForm(defaultInvoiceForm);
-    } catch (error) {
-      console.error("Failed to create invoice:", error);
+      setForm(defaultForm);
+      setShowCreate(false);
+    } catch (err) {
+      console.error("Failed to create invoice:", err);
     }
   };
 
   const openEdit = (invoice) => {
-    const primaryLine = Array.isArray(invoice.lineItems) ? invoice.lineItems[0] : null;
-    const unitPriceMinor = primaryLine?.unitPriceMinor ?? 0;
+    const line = Array.isArray(invoice.lineItems) ? invoice.lineItems[0] : null;
+    const unitPriceMinor = line?.unitPriceMinor ?? 0;
     setEditingInvoice(invoice);
     setEditForm({
-      title: primaryLine?.name || invoice.title || "",
+      title: line?.name || invoice.title || "",
       clientId: invoice.clientId || "",
       projectId: invoice.projectId || "",
       amount: unitPriceMinor ? String(unitPriceMinor / 100) : "",
-      status: normalizeInvoiceStatus(invoice.status),
-      dueDate: toDateInputValue(invoice.dueDate),
+      status: normalizeStatus(invoice.status),
+      dueDate: toDateInput(invoice.dueDate),
       note: invoice.notes || invoice.note || ""
     });
   };
 
   const closeEdit = () => {
     setEditingInvoice(null);
-    setEditForm(defaultInvoiceForm);
+    setEditForm(defaultForm);
   };
 
-  const handleEditChange = (event) => {
-    const { name, value } = event.target;
-    setEditForm((prev) => ({ ...prev, [name]: value }));
-  };
-
-  const handleEditSubmit = async (event) => {
-    event.preventDefault();
-    if (!editingInvoice || !orgId) {
-      return;
-    }
-
-    const trimmedAmount = editForm.amount.trim();
-    if (!editForm.projectId || !editForm.clientId || !trimmedAmount) {
-      return;
-    }
-
+  const handleEditSubmit = async (e) => {
+    e.preventDefault();
+    if (!editingInvoice || !orgId || !editForm.projectId || !editForm.clientId || !editForm.amount.trim()) return;
     try {
       const client = clientLookup[editForm.clientId];
-      const unitPriceMinor = parseAmountToMinor(trimmedAmount);
+      const unitPriceMinor = parseMinor(editForm.amount);
       const baseMinor = unitPriceMinor;
       const lineItem = {
         itemId: null,
@@ -254,13 +170,7 @@ export default function AdminBilling() {
         quantity: 1,
         unitPriceMinor,
         taxId: null,
-        computed: {
-          baseMinor,
-          discountMinor: 0,
-          netMinor: baseMinor,
-          taxMinor: 0,
-          totalMinor: baseMinor
-        }
+        computed: { baseMinor, discountMinor: 0, netMinor: baseMinor, taxMinor: 0, totalMinor: baseMinor }
       };
       const totals = {
         subtotalMinor: baseMinor,
@@ -268,18 +178,17 @@ export default function AdminBilling() {
         taxTotalMinor: 0,
         totalMinor: baseMinor
       };
-      const dueDateValue = editForm.dueDate ? new Date(editForm.dueDate) : null;
-      const dueDate =
-        dueDateValue && !Number.isNaN(dueDateValue.getTime())
-          ? Timestamp.fromDate(dueDateValue)
+      const dueDateTs =
+        editForm.dueDate && !Number.isNaN(new Date(editForm.dueDate).getTime())
+          ? Timestamp.fromDate(new Date(editForm.dueDate))
           : null;
 
       await updateDoc(doc(db, "orgs", orgId, "invoices", editingInvoice.id), {
-        status: normalizeInvoiceStatus(editForm.status),
+        status: normalizeStatus(editForm.status),
         clientId: editForm.clientId,
         clientSnapshot: buildClientSnapshot(client),
         currency: client?.currencyOverride || editingInvoice.currency || defaultCurrency,
-        dueDate,
+        dueDate: dueDateTs,
         lineItems: [lineItem],
         totals,
         amountPaidMinor: editingInvoice.amountPaidMinor || 0,
@@ -292,356 +201,270 @@ export default function AdminBilling() {
         updatedAt: serverTimestamp()
       });
       closeEdit();
-    } catch (error) {
-      console.error("Failed to update invoice:", error);
+    } catch (err) {
+      console.error("Failed to update invoice:", err);
     }
   };
 
-  return (
-    <div className="space-y-8">
-      <section>
-        <p className="font-mono text-xs uppercase tracking-[0.3em] text-violet">Billing</p>
-        <h1 className="mt-3 font-serif text-3xl sm:text-4xl">
-          Manage invoices, retainers, and payment status.
-        </h1>
-        <p className="mt-3 text-ink/70">
-          Track what is sent, what is overdue, and what is paid without leaving the dashboard.
+  const InvoiceForm = ({ values, onChange, onSubmit, onCancel, submitLabel }) => (
+    <form className="grid gap-4" onSubmit={onSubmit}>
+      {(!orgId || !hasProjects) && (
+        <p className="rounded-xl border border-cream/[0.1] bg-cream/[0.04] px-3 py-2 text-sm text-cream/45">
+          {!orgId ? "Assign to an org to enable billing." : "Create a project first."}
         </p>
-      </section>
+      )}
+      <label className={labelBase}>
+        Invoice title
+        <input
+          className={inputBase}
+          name="title"
+          value={values.title}
+          onChange={onChange}
+          placeholder="Sprint 3 deposit"
+          disabled={!canCreate}
+        />
+      </label>
+      <label className={labelBase}>
+        Client
+        <select
+          className={inputBase}
+          name="clientId"
+          value={values.clientId}
+          onChange={onChange}
+          required
+          disabled={!canCreate}
+        >
+          <option value="">Select client</option>
+          {clients.map((c) => (
+            <option key={c.id} value={c.id}>{c.companyName || c.name}</option>
+          ))}
+        </select>
+      </label>
+      <label className={labelBase}>
+        Project
+        <select
+          className={inputBase}
+          name="projectId"
+          value={values.projectId}
+          onChange={onChange}
+          required
+          disabled={!canCreate}
+        >
+          <option value="">{hasProjects ? "Select project" : "Create a project first"}</option>
+          {projects.map((p) => (
+            <option key={p.id} value={p.id}>{p.name}</option>
+          ))}
+        </select>
+      </label>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className={labelBase}>
+          Amount
+          <input
+            className={inputBase}
+            name="amount"
+            value={values.amount}
+            onChange={onChange}
+            placeholder="R 4 500"
+            required
+            disabled={!canCreate}
+          />
+        </label>
+        <label className={labelBase}>
+          Status
+          <select
+            className={inputBase}
+            name="status"
+            value={values.status}
+            onChange={onChange}
+            disabled={!canCreate}
+          >
+            {invoiceStatuses.map((s) => (
+              <option key={s} value={s}>{formatStatus(s)}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <label className={labelBase}>
+        Due date
+        <input
+          className={inputBase}
+          type="date"
+          name="dueDate"
+          value={values.dueDate}
+          onChange={onChange}
+          disabled={!canCreate}
+        />
+      </label>
+      <label className={labelBase}>
+        Notes
+        <textarea
+          className={textareaBase}
+          name="note"
+          value={values.note}
+          onChange={onChange}
+          placeholder="Internal billing notes"
+          disabled={!canCreate}
+        />
+      </label>
+      <div className="flex justify-end gap-3 border-t border-cream/[0.08] pt-4">
+        <button type="button" onClick={onCancel} className={buttonGhost}>Cancel</button>
+        <button
+          className={`${buttonPrimary} ${!canCreate ? "cursor-not-allowed opacity-60" : ""}`}
+          type="submit"
+          disabled={!canCreate}
+        >
+          {submitLabel}
+        </button>
+      </div>
+    </form>
+  );
 
-      <section className="grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
-        <div className={cardBase}>
-          <div className="flex items-center justify-between gap-4">
-            <h3 className="text-lg font-semibold">Invoices</h3>
-            <span className="text-xs uppercase tracking-[0.2em] text-ink/50">
-              {invoices.length} total
-            </span>
-          </div>
-          <div className="mt-6 space-y-4">
-            {invoices.length === 0 && (
-              <p className="text-sm text-ink/60">No invoices yet.</p>
-            )}
-            {invoices.map((invoice) => {
-              const project = projectLookup[invoice.projectId];
-              const client = clientLookup[invoice.clientId];
-              const statusKey = normalizeInvoiceStatus(invoice.status);
-              const statusClass = invoiceStatusStyles[statusKey] || invoiceStatusStyles.draft;
-              const primaryLine = Array.isArray(invoice.lineItems) ? invoice.lineItems[0] : null;
-              const clientName =
-                client?.companyName ||
-                client?.name ||
-                invoice.clientSnapshot?.name ||
-                "Unknown client";
-              return (
-                <article key={invoice.id} className={rowCard}>
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <p className="text-xs uppercase tracking-[0.2em] text-ink/50">
-                        {invoice.invoiceNumber || invoice.id}
-                      </p>
-                      <h4 className="mt-1 text-lg font-semibold">
-                        {primaryLine?.name || "Invoice"}
-                      </h4>
-                      <p className="mt-1 text-sm text-ink/70">
-                        {clientName} / {project?.name || "No project"}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <button
-                        className={buttonSubtle}
-                        type="button"
-                        onClick={() => openEdit(invoice)}
-                      >
-                        Edit
-                      </button>
-                      <span className={`${pillBase} ${statusClass}`}>
-                        {formatStatusLabel(statusKey)}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="mt-4 grid gap-3 text-xs text-ink/60 sm:grid-cols-3">
-                    <div>
-                      <p className="uppercase tracking-[0.2em] text-ink/50">Amount</p>
-                      <p className="mt-1 text-sm font-semibold text-ink">
-                        {formatCurrency(
-                          invoice.totals?.totalMinor ?? 0,
-                          invoice.currency || defaultCurrency
-                        )}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="uppercase tracking-[0.2em] text-ink/50">Issued</p>
-                      <p className="mt-1 text-sm font-semibold text-ink">
-                        {formatDate(invoice.issueDate || invoice.issuedDate)}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="uppercase tracking-[0.2em] text-ink/50">Due</p>
-                      <p className="mt-1 text-sm font-semibold text-ink">
-                        {formatDate(invoice.dueDate)}
-                      </p>
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+  return (
+    <div className="space-y-7">
+      {/* Header */}
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-cream/[0.07] pb-6">
+        <div>
+          <p className="font-mono text-[0.65rem] uppercase tracking-[0.3em] text-blue">Billing</p>
+          <h1 className="mt-1 font-serif text-3xl text-cream">Invoices and payments</h1>
+          <p className="mt-1.5 text-sm text-cream/45">
+            Track what's sent, what's overdue, and what's been paid.
+          </p>
         </div>
+        <div className="flex items-center gap-3">
+          <span className="rounded-full bg-cream/[0.06] px-3 py-1 text-xs font-semibold text-cream/40">
+            {invoices.length} total
+          </span>
+          <button
+            type="button"
+            onClick={() => { setForm(defaultForm); setShowCreate(true); }}
+            className={buttonPrimary}
+            disabled={!canCreate}
+          >
+            New invoice
+          </button>
+        </div>
+      </div>
 
-        <form className={cardBase} onSubmit={handleInvoiceSubmit}>
-          <div className="flex items-center justify-between gap-4">
-            <h3 className="text-lg font-semibold">Create invoice</h3>
-            <span className="text-xs uppercase tracking-[0.2em] text-ink/50">Billing</span>
-          </div>
-          <div className="mt-6 grid gap-4">
-            {!orgId && (
-              <p className="rounded-[12px] border border-ink/10 bg-cream/80 px-3 py-2 text-sm text-ink/70">
-                Assign this user to an org to enable billing.
-              </p>
-            )}
-            {!hasProjects && (
-              <p className="rounded-[12px] border border-ink/10 bg-cream/80 px-3 py-2 text-sm text-ink/70">
-                Create a project first to enable billing.
-              </p>
-            )}
-            <label className={labelBase}>
-              Invoice title
-              <input
-                className={inputBase}
-                name="title"
-                value={invoiceForm.title}
-                onChange={handleInvoiceChange}
-                placeholder="Sprint 3 deposit"
-                disabled={!canCreateInvoice}
-              />
-            </label>
-            <label className={labelBase}>
-              Client
-              <select
-                className={inputBase}
-                name="clientId"
-                value={invoiceForm.clientId}
-                onChange={handleInvoiceChange}
-                required
-                disabled={!canCreateInvoice}
-              >
-                <option value="">Select client</option>
-                {clients.map((client) => (
-                  <option key={client.id} value={client.id}>
-                    {client.companyName || client.name} ({client.name})
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className={labelBase}>
-              Project
-              <select
-                className={inputBase}
-                name="projectId"
-                value={invoiceForm.projectId}
-                onChange={handleInvoiceChange}
-                required
-                disabled={!canCreateInvoice}
-              >
-                <option value="">
-                  {hasProjects ? "Select project" : "Create a project first"}
-                </option>
-                {projects.map((project) => (
-                  <option key={project.id} value={project.id}>
-                    {project.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <label className={labelBase}>
-                Amount
-                <input
-                  className={inputBase}
-                  name="amount"
-                  value={invoiceForm.amount}
-                  onChange={handleInvoiceChange}
-                  placeholder="R 4 500"
-                  required
-                  disabled={!canCreateInvoice}
-                />
-              </label>
-              <label className={labelBase}>
-                Status
-                <select
-                  className={inputBase}
-                  name="status"
-                  value={invoiceForm.status}
-                  onChange={handleInvoiceChange}
-                  disabled={!canCreateInvoice}
-                >
-                  {invoiceStatuses.map((status) => (
-                    <option key={status} value={status}>
-                      {formatStatusLabel(status)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            <label className={labelBase}>
-              Due date
-              <input
-                className={inputBase}
-                type="date"
-                name="dueDate"
-                value={invoiceForm.dueDate}
-                onChange={handleInvoiceChange}
-                disabled={!canCreateInvoice}
-              />
-            </label>
-            <label className={labelBase}>
-              Notes
-              <textarea
-                className={textareaBase}
-                name="note"
-                value={invoiceForm.note}
-                onChange={handleInvoiceChange}
-                placeholder="Internal billing notes"
-                disabled={!canCreateInvoice}
-              />
-            </label>
-            <button
-              className={`${buttonPrimary} ${!canCreateInvoice ? "cursor-not-allowed opacity-70" : ""}`}
-              type="submit"
-              disabled={!canCreateInvoice}
+      {/* Desktop table */}
+      <div className={`${cardBase} hidden md:block`}>
+        {invoices.length === 0 ? (
+          <p className="text-sm text-cream/40">No invoices yet.</p>
+        ) : (
+          <table className="w-full">
+            <thead>
+              <tr className="border-b border-cream/[0.08]">
+                <th className="pb-3 text-left font-mono text-[0.62rem] uppercase tracking-[0.15em] text-cream/35">#</th>
+                <th className="pb-3 text-left font-mono text-[0.62rem] uppercase tracking-[0.15em] text-cream/35">Title</th>
+                <th className="pb-3 text-left font-mono text-[0.62rem] uppercase tracking-[0.15em] text-cream/35">Client</th>
+                <th className="pb-3 text-left font-mono text-[0.62rem] uppercase tracking-[0.15em] text-cream/35">Amount</th>
+                <th className="pb-3 text-left font-mono text-[0.62rem] uppercase tracking-[0.15em] text-cream/35">Issued</th>
+                <th className="pb-3 text-left font-mono text-[0.62rem] uppercase tracking-[0.15em] text-cream/35">Due</th>
+                <th className="pb-3 text-left font-mono text-[0.62rem] uppercase tracking-[0.15em] text-cream/35">Status</th>
+                <th className="pb-3" />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-cream/[0.05]">
+              {invoices.map((invoice) => {
+                const project = projectLookup[invoice.projectId];
+                const client = clientLookup[invoice.clientId];
+                const statusKey = normalizeStatus(invoice.status);
+                const line = Array.isArray(invoice.lineItems) ? invoice.lineItems[0] : null;
+                const clientName = client?.companyName || client?.name || invoice.clientSnapshot?.name || "Unknown";
+                return (
+                  <tr key={invoice.id} className="group">
+                    <td className="py-3 pr-4 font-mono text-[0.7rem] text-cream/35">{invoice.invoiceNumber || invoice.id.slice(0, 8)}</td>
+                    <td className="py-3 pr-4">
+                      <p className="text-sm font-semibold text-cream">{line?.name || "Invoice"}</p>
+                      <p className="text-xs text-cream/40">{project?.name || "No project"}</p>
+                    </td>
+                    <td className="py-3 pr-4 text-sm text-cream/55">{clientName}</td>
+                    <td className="py-3 pr-4 text-sm font-semibold text-cream/80">{formatCurrency(invoice.totals?.totalMinor ?? 0, invoice.currency)}</td>
+                    <td className="py-3 pr-4 text-sm text-cream/50">{formatDate(invoice.issueDate || invoice.issuedDate)}</td>
+                    <td className="py-3 pr-4 text-sm text-cream/50">{formatDate(invoice.dueDate)}</td>
+                    <td className="py-3 pr-4">
+                      <span className={`${pillBase} ${invoiceStatusStyles[statusKey] || "bg-cream/10 text-cream/60"}`}>
+                        {formatStatus(statusKey)}
+                      </span>
+                    </td>
+                    <td className="py-3 text-right">
+                      <button className={buttonSubtle} type="button" onClick={() => openEdit(invoice)}>Edit</button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      {/* Mobile cards */}
+      <div className="md:hidden space-y-3">
+        {invoices.length === 0 && (
+          <p className="text-sm text-cream/40">No invoices yet.</p>
+        )}
+        {invoices.map((invoice) => {
+          const project = projectLookup[invoice.projectId];
+          const client = clientLookup[invoice.clientId];
+          const statusKey = normalizeStatus(invoice.status);
+          const line = Array.isArray(invoice.lineItems) ? invoice.lineItems[0] : null;
+          const clientName = client?.companyName || client?.name || invoice.clientSnapshot?.name || "Unknown";
+          return (
+            <article
+              key={invoice.id}
+              className={`${rowCard} cursor-pointer active:scale-[0.99] transition-transform`}
+              onClick={() => openEdit(invoice)}
             >
-              Create invoice
-            </button>
-          </div>
-        </form>
-      </section>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="font-mono text-[0.62rem] uppercase tracking-[0.15em] text-cream/30">
+                    {invoice.invoiceNumber || invoice.id.slice(0, 8)}
+                  </p>
+                  <h4 className="mt-0.5 font-semibold text-cream">{line?.name || "Invoice"}</h4>
+                  <p className="mt-0.5 text-xs text-cream/45">{clientName} / {project?.name || "No project"}</p>
+                </div>
+                <span className={`${pillBase} ${invoiceStatusStyles[statusKey] || "bg-cream/10 text-cream/60"}`}>
+                  {formatStatus(statusKey)}
+                </span>
+              </div>
+              <div className="mt-3 grid grid-cols-3 gap-3 text-xs">
+                <div>
+                  <p className="text-cream/30 uppercase tracking-[0.15em]">Amount</p>
+                  <p className="mt-0.5 font-semibold text-cream/80">{formatCurrency(invoice.totals?.totalMinor ?? 0, invoice.currency)}</p>
+                </div>
+                <div>
+                  <p className="text-cream/30 uppercase tracking-[0.15em]">Issued</p>
+                  <p className="mt-0.5 font-semibold text-cream/80">{formatDate(invoice.issueDate || invoice.issuedDate)}</p>
+                </div>
+                <div>
+                  <p className="text-cream/30 uppercase tracking-[0.15em]">Due</p>
+                  <p className="mt-0.5 font-semibold text-cream/80">{formatDate(invoice.dueDate)}</p>
+                </div>
+              </div>
+            </article>
+          );
+        })}
+      </div>
 
+      {/* Create dialog */}
+      <Dialog open={showCreate} title="New invoice" onClose={() => setShowCreate(false)}>
+        <InvoiceForm
+          values={form}
+          onChange={handleChange}
+          onSubmit={handleSubmit}
+          onCancel={() => setShowCreate(false)}
+          submitLabel="Create invoice"
+        />
+      </Dialog>
+
+      {/* Edit dialog */}
       <Dialog open={Boolean(editingInvoice)} title="Edit invoice" onClose={closeEdit}>
-        <form className="grid gap-4" onSubmit={handleEditSubmit}>
-          {!orgId && (
-            <p className="rounded-[12px] border border-ink/10 bg-cream/80 px-3 py-2 text-sm text-ink/70">
-              Assign this user to an org to enable billing.
-            </p>
-          )}
-          {!hasProjects && (
-            <p className="rounded-[12px] border border-ink/10 bg-cream/80 px-3 py-2 text-sm text-ink/70">
-              Create a project first to edit billing.
-            </p>
-          )}
-          <label className={labelBase}>
-            Invoice title
-            <input
-              className={inputBase}
-              name="title"
-              value={editForm.title}
-              onChange={handleEditChange}
-              placeholder="Sprint 3 deposit"
-              disabled={!canCreateInvoice}
-            />
-          </label>
-          <label className={labelBase}>
-            Client
-            <select
-              className={inputBase}
-              name="clientId"
-              value={editForm.clientId}
-              onChange={handleEditChange}
-              required
-              disabled={!canCreateInvoice}
-            >
-              <option value="">Select client</option>
-              {clients.map((client) => (
-                <option key={client.id} value={client.id}>
-                  {client.companyName || client.name} ({client.name})
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className={labelBase}>
-            Project
-            <select
-              className={inputBase}
-              name="projectId"
-              value={editForm.projectId}
-              onChange={handleEditChange}
-              required
-              disabled={!canCreateInvoice}
-            >
-              <option value="">
-                {hasProjects ? "Select project" : "Create a project first"}
-              </option>
-              {projects.map((project) => (
-                <option key={project.id} value={project.id}>
-                  {project.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className={labelBase}>
-              Amount
-              <input
-                className={inputBase}
-                name="amount"
-                value={editForm.amount}
-                onChange={handleEditChange}
-                placeholder="R 4 500"
-                required
-                disabled={!canCreateInvoice}
-              />
-            </label>
-            <label className={labelBase}>
-              Status
-              <select
-                className={inputBase}
-                name="status"
-                value={editForm.status}
-                onChange={handleEditChange}
-                disabled={!canCreateInvoice}
-              >
-                {invoiceStatuses.map((status) => (
-                  <option key={status} value={status}>
-                    {formatStatusLabel(status)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <label className={labelBase}>
-            Due date
-            <input
-              className={inputBase}
-              type="date"
-              name="dueDate"
-              value={editForm.dueDate}
-              onChange={handleEditChange}
-              disabled={!canCreateInvoice}
-            />
-          </label>
-          <label className={labelBase}>
-            Notes
-            <textarea
-              className={textareaBase}
-              name="note"
-              value={editForm.note}
-              onChange={handleEditChange}
-              placeholder="Internal billing notes"
-              disabled={!canCreateInvoice}
-            />
-          </label>
-          <div className="flex flex-wrap gap-3">
-            <button
-              className={`${buttonPrimary} ${!canCreateInvoice ? "cursor-not-allowed opacity-70" : ""}`}
-              type="submit"
-              disabled={!canCreateInvoice}
-            >
-              Save changes
-            </button>
-            <button className={buttonGhost} type="button" onClick={closeEdit}>
-              Cancel
-            </button>
-          </div>
-        </form>
+        <InvoiceForm
+          values={editForm}
+          onChange={handleEditChange}
+          onSubmit={handleEditSubmit}
+          onCancel={closeEdit}
+          submitLabel="Save changes"
+        />
       </Dialog>
     </div>
   );

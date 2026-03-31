@@ -11,8 +11,8 @@ export default {
         violet: "#5336EF"
       },
       fontFamily: {
-        sans: ["Space Grotesk", "system-ui", "sans-serif"],
-        serif: ["Fraunces", "serif"],
+        sans: ["Comfortaa", "system-ui", "sans-serif"],
+        serif: ["Comfortaa", "system-ui", "sans-serif"],
         mono: ["JetBrains Mono", "monospace"]
       },
       boxShadow: {

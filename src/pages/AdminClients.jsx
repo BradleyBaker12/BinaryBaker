@@ -1,8 +1,11 @@
 import { useMemo, useState } from "react";
 import { addDoc, collection, doc, serverTimestamp, updateDoc } from "firebase/firestore";
+import { httpsCallable } from "firebase/functions";
 import { useOutletContext } from "react-router-dom";
 import Dialog from "../components/Dialog.jsx";
-import { db } from "../firebase.js";
+import { db, functions } from "../firebase.js";
+
+const sendInviteFn = httpsCallable(functions, "clientSendInvite");
 import {
   buttonGhost,
   buttonPrimary,
@@ -16,311 +19,342 @@ import {
   rowCard
 } from "./adminData";
 
-const defaultClientForm = {
-  name: "",
-  company: "",
-  email: "",
-  notes: "",
-  status: clientStatuses[0]
-};
+const defaultForm = { name: "", company: "", email: "", notes: "", status: clientStatuses[0] };
+const defaultEditForm = { name: "", company: "", email: "", notes: "", status: clientStatuses[0] };
 
-const formatStatusLabel = (status) => {
-  if (!status) {
-    return "Unknown";
-  }
-  return status
-    .replace(/_/g, " ")
-    .replace(/\b\w/g, (match) => match.toUpperCase());
-};
+const formatStatus = (s) =>
+  String(s || "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
-const getPrimaryEmail = (client) => {
-  if (Array.isArray(client.emails) && client.emails.length > 0) {
-    return client.emails[0];
-  }
-  return client.email || "";
-};
+const getPrimaryEmail = (c) =>
+  Array.isArray(c.emails) && c.emails.length > 0 ? c.emails[0] : c.email || "";
 
-const getCompanyName = (client) => client.companyName || client.company || "";
+const getCompany = (c) => c.companyName || c.company || "";
 
-const normalizeClientStatus = (status) => {
-  if (!status) {
-    return clientStatuses[0];
-  }
-  if (clientStatuses.includes(status)) {
-    return status;
-  }
-  const lowered = String(status).toLowerCase();
-  if (clientStatuses.includes(lowered)) {
-    return lowered;
-  }
-  if (lowered === "paused" || lowered === "invited") {
-    return "inactive";
-  }
-  if (lowered === "active") {
-    return "active";
-  }
-  return clientStatuses[0];
+const normalizeStatus = (s) => {
+  if (!s) return clientStatuses[0];
+  if (clientStatuses.includes(s)) return s;
+  const low = String(s).toLowerCase();
+  return clientStatuses.includes(low) ? low : clientStatuses[0];
 };
 
 export default function AdminClients() {
   const { clients, assignments, orgId } = useOutletContext();
-  const [clientForm, setClientForm] = useState(defaultClientForm);
+  const [showCreate, setShowCreate] = useState(false);
+  const [form, setForm] = useState(defaultForm);
   const [editingClient, setEditingClient] = useState(null);
-  const [editForm, setEditForm] = useState(defaultClientForm);
-  const canManageClients = Boolean(orgId);
+  const [editForm, setEditForm] = useState(defaultEditForm);
+  const [resetingLink, setResetingLink] = useState(false);
+  const [sendingInvite, setSendingInvite] = useState(false);
+  const [inviteSent, setInviteSent] = useState(false);
+  const canManage = Boolean(orgId);
 
   const clientProjectCounts = useMemo(() => {
     const counts = {};
     const seen = {};
-    assignments.forEach((assignment) => {
-      if (!assignment.clientId || !assignment.projectId) {
-        return;
-      }
-      if (!seen[assignment.clientId]) {
-        seen[assignment.clientId] = new Set();
-      }
-      if (!seen[assignment.clientId].has(assignment.projectId)) {
-        seen[assignment.clientId].add(assignment.projectId);
-        counts[assignment.clientId] = (counts[assignment.clientId] || 0) + 1;
+    assignments.forEach((a) => {
+      if (!a.clientId || !a.projectId) return;
+      if (!seen[a.clientId]) seen[a.clientId] = new Set();
+      if (!seen[a.clientId].has(a.projectId)) {
+        seen[a.clientId].add(a.projectId);
+        counts[a.clientId] = (counts[a.clientId] || 0) + 1;
       }
     });
     return counts;
   }, [assignments]);
 
-  const handleClientChange = (event) => {
-    const { name, value } = event.target;
-    setClientForm((prev) => ({ ...prev, [name]: value }));
-  };
+  const handleChange = (e) => setForm((p) => ({ ...p, [e.target.name]: e.target.value }));
+  const handleEditChange = (e) => setEditForm((p) => ({ ...p, [e.target.name]: e.target.value }));
 
-  const handleClientSubmit = async (event) => {
-    event.preventDefault();
-    const trimmedName = clientForm.name.trim();
-    const trimmedEmail = clientForm.email.trim();
-    if (!trimmedName || !trimmedEmail || !orgId) {
-      return;
-    }
-
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    const name = form.name.trim();
+    const email = form.email.trim().toLowerCase();
+    if (!name || !email || !orgId) return;
     try {
-      await addDoc(collection(db, "orgs", orgId, "clients"), {
-        name: trimmedName,
-        companyName: clientForm.company.trim() || "",
-        contactName: trimmedName,
-        emails: [trimmedEmail],
-        notes: clientForm.notes.trim(),
-        status: normalizeClientStatus(clientForm.status),
+      const clientRef = await addDoc(collection(db, "orgs", orgId, "clients"), {
+        name,
+        companyName: form.company.trim() || "",
+        contactName: name,
+        emails: [email],
+        notes: form.notes.trim(),
+        status: normalizeStatus(form.status),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       });
-      setClientForm(defaultClientForm);
-    } catch (error) {
-      console.error("Failed to add client:", error);
+      // Auto-send portal invite email
+      try {
+        await sendInviteFn({ orgId, clientId: clientRef.id });
+      } catch (inviteErr) {
+        console.error("Failed to send invite email:", inviteErr);
+        // Don't block client creation if email fails
+      }
+      setForm(defaultForm);
+      setShowCreate(false);
+    } catch (err) {
+      console.error("Failed to add client:", err);
     }
   };
 
-  const openEdit = (client) => {
-    setEditingClient(client);
+  const openEdit = (c) => {
+    setEditingClient(c);
+    setResetingLink(false);
+    setInviteSent(false);
     setEditForm({
-      name: client.name || client.contactName || "",
-      company: getCompanyName(client),
-      email: getPrimaryEmail(client),
-      notes: client.notes || "",
-      status: normalizeClientStatus(client.status)
+      name: c.name || c.contactName || "",
+      company: getCompany(c),
+      email: getPrimaryEmail(c),
+      notes: c.notes || "",
+      status: normalizeStatus(c.status)
     });
   };
 
   const closeEdit = () => {
     setEditingClient(null);
-    setEditForm(defaultClientForm);
+    setEditForm(defaultEditForm);
+    setResetingLink(false);
+    setInviteSent(false);
   };
 
-  const handleEditChange = (event) => {
-    const { name, value } = event.target;
-    setEditForm((prev) => ({ ...prev, [name]: value }));
+  const handleSendInvite = async () => {
+    if (!editingClient || !orgId) return;
+    setSendingInvite(true);
+    setInviteSent(false);
+    try {
+      await sendInviteFn({ orgId, clientId: editingClient.id });
+      setInviteSent(true);
+    } catch (err) {
+      console.error("Failed to send invite:", err);
+    } finally {
+      setSendingInvite(false);
+    }
   };
 
-  const handleEditSubmit = async (event) => {
-    event.preventDefault();
-    if (!editingClient || !orgId) {
-      return;
-    }
-
-    const trimmedName = editForm.name.trim();
-    const trimmedEmail = editForm.email.trim();
-    if (!trimmedName || !trimmedEmail) {
-      return;
-    }
-
+  const handleEditSubmit = async (e) => {
+    e.preventDefault();
+    const name = editForm.name.trim();
+    const email = editForm.email.trim().toLowerCase(); // lowercase so portal lookup always matches
+    if (!name || !email || !editingClient || !orgId) return;
     try {
       await updateDoc(doc(db, "orgs", orgId, "clients", editingClient.id), {
-        name: trimmedName,
+        name,
         companyName: editForm.company.trim() || "",
-        contactName: trimmedName,
-        emails: [trimmedEmail],
+        contactName: name,
+        emails: [email],
         notes: editForm.notes.trim(),
-        status: normalizeClientStatus(editForm.status),
+        status: normalizeStatus(editForm.status),
         updatedAt: serverTimestamp()
       });
       closeEdit();
-    } catch (error) {
-      console.error("Failed to update client:", error);
+    } catch (err) {
+      console.error("Failed to update client:", err);
+    }
+  };
+
+  const handleResetPortalLink = async () => {
+    if (!editingClient || !orgId) return;
+    setResetingLink(true);
+    try {
+      await updateDoc(doc(db, "orgs", orgId, "clients", editingClient.id), {
+        linkedUid: null,
+        updatedAt: serverTimestamp()
+      });
+      setEditingClient(prev => ({ ...prev, linkedUid: null }));
+    } catch (err) {
+      console.error("Failed to reset portal link:", err);
+    } finally {
+      setResetingLink(false);
     }
   };
 
   return (
-    <div className="space-y-8">
-      <section>
-        <p className="font-mono text-xs uppercase tracking-[0.3em] text-violet">Clients</p>
-        <h1 className="mt-3 font-serif text-3xl sm:text-4xl">
-          Invite clients and centralize access to project hubs.
-        </h1>
-        <p className="mt-3 text-ink/70">
-          Capture primary contacts, role expectations, and access status for every account.
-        </p>
-      </section>
-
-      <section className="grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
-        <div className={cardBase}>
-          <div className="flex items-center justify-between gap-4">
-            <h3 className="text-lg font-semibold">Client directory</h3>
-            <span className="text-xs uppercase tracking-[0.2em] text-ink/50">
-              {clients.length} clients
-            </span>
-          </div>
-          <div className="mt-6 grid gap-4 md:grid-cols-2">
-            {clients.length === 0 && (
-              <p className="text-sm text-ink/60">No clients yet.</p>
-            )}
-            {clients.map((client) => {
-              const projectCount = clientProjectCounts[client.id] || 0;
-              const companyName = getCompanyName(client);
-              const primaryEmail = getPrimaryEmail(client);
-              const statusKey = normalizeClientStatus(client.status);
-              const statusClass = clientStatusStyles[statusKey] || clientStatusStyles.active;
-              return (
-                <article key={client.id} className={rowCard}>
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <h4 className="text-lg font-semibold">{client.name}</h4>
-                      <p className="text-sm text-ink/70">{companyName || "Independent"}</p>
-                      <p className="mt-2 text-xs text-ink/50">{primaryEmail || "No email"}</p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <button
-                        className={buttonSubtle}
-                        type="button"
-                        onClick={() => openEdit(client)}
-                      >
-                        Edit
-                      </button>
-                      <span className={`${pillBase} ${statusClass}`}>
-                        {formatStatusLabel(statusKey)}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="mt-4 flex items-center justify-between text-xs text-ink/60">
-                    <span>{client.contactName || client.notes || "Client contact"}</span>
-                    <span>{projectCount} projects</span>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+    <div className="space-y-7">
+      {/* Header */}
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-cream/[0.07] pb-6">
+        <div>
+          <p className="font-mono text-[0.65rem] uppercase tracking-[0.3em] text-blue">Clients</p>
+          <h1 className="mt-1 font-serif text-3xl text-cream">Client directory</h1>
+          <p className="mt-1.5 text-sm text-cream/45">
+            Manage contacts, company details, and project access.
+          </p>
         </div>
+        <div className="flex items-center gap-3">
+          <span className="rounded-full bg-cream/[0.06] px-3 py-1 text-xs font-semibold text-cream/40">
+            {clients.length} clients
+          </span>
+          <button
+            type="button"
+            onClick={() => { setForm(defaultForm); setShowCreate(true); }}
+            className={buttonPrimary}
+            disabled={!canManage}
+          >
+            New client
+          </button>
+        </div>
+      </div>
 
-        <form className={cardBase} onSubmit={handleClientSubmit}>
-          <div className="flex items-center justify-between gap-4">
-            <h3 className="text-lg font-semibold">Add client</h3>
-            <span className="text-xs uppercase tracking-[0.2em] text-ink/50">Invite</span>
+      {/* Desktop table */}
+      <div className={`${cardBase} hidden md:block`}>
+        {clients.length === 0 ? (
+          <p className="text-sm text-cream/40">No clients yet.</p>
+        ) : (
+          <table className="w-full">
+            <thead>
+              <tr className="border-b border-cream/[0.08]">
+                <th className="pb-3 text-left font-mono text-[0.62rem] uppercase tracking-[0.15em] text-cream/35">Name</th>
+                <th className="pb-3 text-left font-mono text-[0.62rem] uppercase tracking-[0.15em] text-cream/35">Company</th>
+                <th className="pb-3 text-left font-mono text-[0.62rem] uppercase tracking-[0.15em] text-cream/35">Email</th>
+                <th className="pb-3 text-left font-mono text-[0.62rem] uppercase tracking-[0.15em] text-cream/35">Projects</th>
+                <th className="pb-3 text-left font-mono text-[0.62rem] uppercase tracking-[0.15em] text-cream/35">Portal</th>
+                <th className="pb-3 text-left font-mono text-[0.62rem] uppercase tracking-[0.15em] text-cream/35">Status</th>
+                <th className="pb-3" />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-cream/[0.05]">
+              {clients.map((c) => {
+                const statusKey = normalizeStatus(c.status);
+                return (
+                  <tr key={c.id} className="group">
+                    <td className="py-3 pr-4 text-sm font-semibold text-cream">{c.name}</td>
+                    <td className="py-3 pr-4 text-sm text-cream/55">{getCompany(c) || "—"}</td>
+                    <td className="py-3 pr-4 font-mono text-[0.72rem] text-cream/40">{getPrimaryEmail(c) || "—"}</td>
+                    <td className="py-3 pr-4 text-sm text-cream/55">{clientProjectCounts[c.id] || 0}</td>
+                    <td className="py-3 pr-4">
+                      {c.linkedUid
+                        ? <span className="inline-flex items-center gap-1.5 text-xs text-emerald-400"><span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />Linked</span>
+                        : <span className="inline-flex items-center gap-1.5 text-xs text-cream/30"><span className="h-1.5 w-1.5 rounded-full bg-cream/20" />Not linked</span>}
+                    </td>
+                    <td className="py-3 pr-4">
+                      <span className={`${pillBase} ${clientStatusStyles[statusKey] || "bg-cream/10 text-cream/60"}`}>
+                        {formatStatus(statusKey)}
+                      </span>
+                    </td>
+                    <td className="py-3 text-right">
+                      <button className={buttonSubtle} type="button" onClick={() => openEdit(c)}>Edit</button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      {/* Mobile cards */}
+      <div className="md:hidden space-y-3">
+        {clients.length === 0 && (
+          <p className="text-sm text-cream/40">No clients yet.</p>
+        )}
+        {clients.map((c) => {
+          const statusKey = normalizeStatus(c.status);
+          return (
+            <article
+              key={c.id}
+              className={`${rowCard} cursor-pointer active:scale-[0.99] transition-transform`}
+              onClick={() => openEdit(c)}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h4 className="font-semibold text-cream">{c.name}</h4>
+                  <p className="mt-0.5 text-xs text-cream/45">{getCompany(c) || "Independent"}</p>
+                  <p className="mt-1.5 font-mono text-[0.62rem] text-cream/30">{getPrimaryEmail(c) || "No email"}</p>
+                </div>
+                <span className={`${pillBase} ${clientStatusStyles[statusKey] || "bg-cream/10 text-cream/60"}`}>
+                  {formatStatus(statusKey)}
+                </span>
+              </div>
+              <div className="mt-3 flex items-center justify-between text-xs text-cream/35">
+                <span>{c.notes ? c.notes.slice(0, 40) : "No notes"}</span>
+                <span>{clientProjectCounts[c.id] || 0} projects</span>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+
+      {/* Create dialog */}
+      <Dialog open={showCreate} title="Add client" onClose={() => setShowCreate(false)}>
+        <form className="grid gap-4" onSubmit={handleSubmit}>
+          <label className={labelBase}>
+            Full name
+            <input
+              className={inputBase}
+              name="name"
+              value={form.name}
+              onChange={handleChange}
+              placeholder="Jordan Blake"
+              required
+              disabled={!canManage}
+            />
+          </label>
+          <label className={labelBase}>
+            Company
+            <input
+              className={inputBase}
+              name="company"
+              value={form.company}
+              onChange={handleChange}
+              placeholder="Company name"
+              disabled={!canManage}
+            />
+          </label>
+          <label className={labelBase}>
+            Email address
+            <input
+              className={inputBase}
+              type="email"
+              name="email"
+              value={form.email}
+              onChange={handleChange}
+              placeholder="client@company.com"
+              required
+              disabled={!canManage}
+            />
+          </label>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className={labelBase}>
+              Notes
+              <input
+                className={inputBase}
+                name="notes"
+                value={form.notes}
+                onChange={handleChange}
+                placeholder="Billing contact, preferences…"
+                disabled={!canManage}
+              />
+            </label>
+            <label className={labelBase}>
+              Status
+              <select
+                className={inputBase}
+                name="status"
+                value={form.status}
+                onChange={handleChange}
+                disabled={!canManage}
+              >
+                {clientStatuses.map((s) => (
+                  <option key={s} value={s}>{formatStatus(s)}</option>
+                ))}
+              </select>
+            </label>
           </div>
-          <div className="mt-6 grid gap-4">
-            {!orgId && (
-              <p className="rounded-[12px] border border-ink/10 bg-cream/80 px-3 py-2 text-sm text-ink/70">
-                Assign this user to an org to add clients.
-              </p>
-            )}
-            <label className={labelBase}>
-              Full name
-              <input
-                className={inputBase}
-                name="name"
-                value={clientForm.name}
-                onChange={handleClientChange}
-                placeholder="Jordan Blake"
-                required
-                disabled={!canManageClients}
-              />
-            </label>
-            <label className={labelBase}>
-              Company
-              <input
-                className={inputBase}
-                name="company"
-                value={clientForm.company}
-                onChange={handleClientChange}
-                placeholder="Company name"
-                disabled={!canManageClients}
-              />
-            </label>
-            <label className={labelBase}>
-              Email address
-              <input
-                className={inputBase}
-                type="email"
-                name="email"
-                value={clientForm.email}
-                onChange={handleClientChange}
-                placeholder="client@company.com"
-                required
-                disabled={!canManageClients}
-              />
-            </label>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <label className={labelBase}>
-                Notes
-                <input
-                  className={inputBase}
-                  name="notes"
-                  value={clientForm.notes}
-                  onChange={handleClientChange}
-                  placeholder="Billing contact, preferences, etc."
-                  disabled={!canManageClients}
-                />
-              </label>
-              <label className={labelBase}>
-                Status
-                <select
-                  className={inputBase}
-                  name="status"
-                  value={clientForm.status}
-                  onChange={handleClientChange}
-                  disabled={!canManageClients}
-                >
-                  {clientStatuses.map((status) => (
-                    <option key={status} value={status}>
-                      {formatStatusLabel(status)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
+          <div className="flex justify-end gap-3 border-t border-cream/[0.08] pt-4">
+            <button type="button" onClick={() => setShowCreate(false)} className={buttonGhost}>
+              Cancel
+            </button>
             <button
-              className={`${buttonPrimary} ${!canManageClients ? "cursor-not-allowed opacity-70" : ""}`}
+              className={`${buttonPrimary} ${!canManage ? "cursor-not-allowed opacity-60" : ""}`}
               type="submit"
-              disabled={!canManageClients}
+              disabled={!canManage}
             >
               Add client
             </button>
           </div>
         </form>
-      </section>
+      </Dialog>
 
+      {/* Edit dialog */}
       <Dialog open={Boolean(editingClient)} title="Edit client" onClose={closeEdit}>
         <form className="grid gap-4" onSubmit={handleEditSubmit}>
-          {!orgId && (
-            <p className="rounded-[12px] border border-ink/10 bg-cream/80 px-3 py-2 text-sm text-ink/70">
-              Assign this user to an org to edit clients.
-            </p>
-          )}
           <label className={labelBase}>
             Full name
             <input
@@ -329,7 +363,7 @@ export default function AdminClients() {
               value={editForm.name}
               onChange={handleEditChange}
               required
-              disabled={!canManageClients}
+              disabled={!canManage}
             />
           </label>
           <label className={labelBase}>
@@ -339,21 +373,24 @@ export default function AdminClients() {
               name="company"
               value={editForm.company}
               onChange={handleEditChange}
-              placeholder="Company name"
-              disabled={!canManageClients}
+              disabled={!canManage}
             />
           </label>
           <label className={labelBase}>
-            Email address
+            Portal login email
             <input
               className={inputBase}
               type="email"
               name="email"
               value={editForm.email}
               onChange={handleEditChange}
+              placeholder="Must match their Firebase sign-in email exactly"
               required
-              disabled={!canManageClients}
+              disabled={!canManage}
             />
+            <span className="text-[0.68rem] text-cream/35">
+              Must match the email they use to sign in. Saved lowercase automatically.
+            </span>
           </label>
           <div className="grid gap-4 sm:grid-cols-2">
             <label className={labelBase}>
@@ -363,8 +400,7 @@ export default function AdminClients() {
                 name="notes"
                 value={editForm.notes}
                 onChange={handleEditChange}
-                placeholder="Billing contact, preferences, etc."
-                disabled={!canManageClients}
+                disabled={!canManage}
               />
             </label>
             <label className={labelBase}>
@@ -374,26 +410,77 @@ export default function AdminClients() {
                 name="status"
                 value={editForm.status}
                 onChange={handleEditChange}
-                disabled={!canManageClients}
+                disabled={!canManage}
               >
-                {clientStatuses.map((status) => (
-                  <option key={status} value={status}>
-                    {formatStatusLabel(status)}
-                  </option>
+                {clientStatuses.map((s) => (
+                  <option key={s} value={s}>{formatStatus(s)}</option>
                 ))}
               </select>
             </label>
           </div>
-          <div className="flex flex-wrap gap-3">
+
+          {/* Portal access status */}
+          <div className="rounded-xl border border-cream/[0.08] bg-cream/[0.03] px-4 py-3 space-y-3">
+            <p className="text-xs font-semibold uppercase tracking-[0.15em] text-cream/35">Portal access</p>
+
+            {/* Linked status row */}
+            {editingClient?.linkedUid ? (
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                  <span className="text-sm text-emerald-400">Account linked</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleResetPortalLink}
+                  disabled={resetingLink || !canManage}
+                  className="text-xs text-cream/35 transition hover:text-rose-400 disabled:opacity-40"
+                >
+                  {resetingLink ? "Resetting…" : "Reset link"}
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2">
+                <span className="h-2 w-2 rounded-full bg-cream/20" />
+                <span className="text-sm text-cream/40">Not yet linked</span>
+              </div>
+            )}
+
+            {/* Invite row */}
+            <div className="flex items-center justify-between gap-3 border-t border-cream/[0.07] pt-3">
+              <div>
+                <p className="text-xs font-medium text-cream/55">
+                  {editingClient?.linkedUid ? "Resend portal invite" : "Send portal invite"}
+                </p>
+                <p className="text-[0.68rem] text-cream/30">
+                  Sends a branded email with a 7-day setup link.
+                </p>
+              </div>
+              {inviteSent ? (
+                <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/[0.08] px-3 py-1.5 text-xs font-semibold text-emerald-400">
+                  ✓ Sent
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleSendInvite}
+                  disabled={sendingInvite || !canManage}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-blue/30 bg-blue/[0.1] px-3 py-1.5 text-xs font-semibold text-blue transition hover:bg-blue/[0.18] disabled:opacity-40"
+                >
+                  {sendingInvite ? "Sending…" : "Send invite"}
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-3 border-t border-cream/[0.08] pt-4">
+            <button className={buttonGhost} type="button" onClick={closeEdit}>Cancel</button>
             <button
-              className={`${buttonPrimary} ${!canManageClients ? "cursor-not-allowed opacity-70" : ""}`}
+              className={`${buttonPrimary} ${!canManage ? "cursor-not-allowed opacity-60" : ""}`}
               type="submit"
-              disabled={!canManageClients}
+              disabled={!canManage}
             >
               Save changes
-            </button>
-            <button className={buttonGhost} type="button" onClick={closeEdit}>
-              Cancel
             </button>
           </div>
         </form>

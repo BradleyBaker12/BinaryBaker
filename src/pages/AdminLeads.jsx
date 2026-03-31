@@ -23,32 +23,36 @@ const budgetRangeLabels = {
 };
 
 const statusStyles = {
-  new: "bg-blue/15 text-deep-blue",
-  in_review: "bg-violet/15 text-violet",
-  replied: "bg-emerald-100 text-emerald-700",
-  closed: "bg-ink/10 text-ink/60"
+  new: "bg-blue/[0.15] text-blue",
+  in_review: "bg-violet/[0.15] text-violet",
+  replied: "bg-emerald-500/[0.15] text-emerald-400",
+  closed: "bg-cream/[0.08] text-cream/40"
 };
 
-const formatLabel = (value) => {
-  return String(value || "")
-    .replace(/_/g, " ")
-    .replace(/\b\w/g, (char) => char.toUpperCase());
+const statusDotColors = {
+  new: "bg-blue",
+  in_review: "bg-violet",
+  replied: "bg-emerald-400",
+  closed: "bg-cream/30"
 };
+
+const typeColors = {
+  system_quote: "bg-amber-500/[0.12] text-amber-400",
+  general_enquiry: "bg-cream/[0.08] text-cream/50",
+  support: "bg-rose-500/[0.12] text-rose-400"
+};
+
+const formatLabel = (value) =>
+  String(value || "")
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, (c) => c.toUpperCase());
 
 const formatTimestamp = (value) => {
-  if (!value) {
-    return "Unknown";
-  }
-  if (typeof value?.toDate === "function") {
-    return value.toDate().toLocaleString();
-  }
-  if (typeof value?.seconds === "number") {
-    return new Date(value.seconds * 1000).toLocaleString();
-  }
+  if (!value) return "Unknown";
+  if (typeof value?.toDate === "function") return value.toDate().toLocaleString();
+  if (typeof value?.seconds === "number") return new Date(value.seconds * 1000).toLocaleString();
   const parsed = new Date(value);
-  if (!Number.isNaN(parsed.getTime())) {
-    return parsed.toLocaleString();
-  }
+  if (!Number.isNaN(parsed.getTime())) return parsed.toLocaleString();
   return "Unknown";
 };
 
@@ -59,13 +63,17 @@ const resolveSummary = (lead) => {
   return lead.message || "No message provided.";
 };
 
-const resolveStatus = (value) => {
-  return leadStatuses.includes(value) ? value : "new";
-};
+const resolveStatus = (value) =>
+  leadStatuses.includes(value) ? value : "new";
 
-const formatBudgetRange = (value) => {
-  return budgetRangeLabels[value] || formatLabel(value || "not specified");
-};
+const formatBudgetRange = (value) =>
+  budgetRangeLabels[value] || formatLabel(value || "not specified");
+
+const countByStatus = (leads) =>
+  leadStatuses.reduce((acc, s) => {
+    acc[s] = leads.filter((l) => resolveStatus(l.status) === s).length;
+    return acc;
+  }, {});
 
 export default function AdminLeads() {
   const { inquiries = [], orgId } = useOutletContext();
@@ -78,44 +86,35 @@ export default function AdminLeads() {
   const filteredInquiries = useMemo(() => {
     return inquiries.filter((lead) => {
       const typeMatches = typeFilter === "all" || lead.inquiryType === typeFilter;
-      const statusMatches =
-        statusFilter === "all" || resolveStatus(lead.status) === statusFilter;
+      const statusMatches = statusFilter === "all" || resolveStatus(lead.status) === statusFilter;
       return typeMatches && statusMatches;
     });
   }, [inquiries, statusFilter, typeFilter]);
 
-  const getDraft = (lead) => {
-    return (
-      drafts[lead.id] || {
-        status: resolveStatus(lead.status),
-        adminNotes: lead.adminNotes || ""
-      }
-    );
-  };
+  const counts = useMemo(() => countByStatus(inquiries), [inquiries]);
 
-  const updateDraft = (leadId, patch) => {
+  const getDraft = (lead) =>
+    drafts[lead.id] || {
+      status: resolveStatus(lead.status),
+      adminNotes: lead.adminNotes || ""
+    };
+
+  const updateDraft = (leadId, patch) =>
     setDrafts((prev) => ({
       ...prev,
-      [leadId]: {
-        ...(prev[leadId] || {}),
-        ...patch
-      }
+      [leadId]: { ...(prev[leadId] || {}), ...patch }
     }));
-  };
 
   const handleSave = async (lead) => {
     if (!orgId) {
       setFeedback({ type: "error", message: "Assign this user to an org to manage leads." });
       return;
     }
-
     const draft = getDraft(lead);
     const nextStatus = resolveStatus(draft.status);
     const nextNotes = String(draft.adminNotes || "").trim();
-
     setSavingId(lead.id);
     setFeedback({ type: "", message: "" });
-
     try {
       await updateDoc(doc(db, "orgs", orgId, "inquiries", lead.id), {
         status: nextStatus,
@@ -123,7 +122,7 @@ export default function AdminLeads() {
         updatedAt: serverTimestamp()
       });
       setFeedback({ type: "success", message: `Lead ${lead.fullName || lead.id} saved.` });
-    } catch (error) {
+    } catch {
       setFeedback({ type: "error", message: "Failed to save lead updates." });
     } finally {
       setSavingId("");
@@ -131,68 +130,97 @@ export default function AdminLeads() {
   };
 
   return (
-    <div className="space-y-8">
-      <section>
-        <p className="font-mono text-xs uppercase tracking-[0.3em] text-violet">Leads</p>
-        <h1 className="mt-3 font-serif text-3xl sm:text-4xl">
-          Review quote requests and website enquiries.
-        </h1>
-        <p className="mt-3 text-ink/70">
-          Track inbound requests, update status, and capture internal follow-up notes.
-        </p>
-      </section>
+    <div className="space-y-7">
+      {/* Header */}
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-cream/[0.07] pb-6">
+        <div>
+          <p className="font-mono text-[0.65rem] uppercase tracking-[0.3em] text-blue">Pipeline</p>
+          <h1 className="mt-1 font-serif text-3xl text-cream">Leads</h1>
+          <p className="mt-1.5 text-sm text-cream/45">
+            Review inbound requests, update status, and capture internal notes.
+          </p>
+        </div>
+        <span className="rounded-full bg-cream/[0.06] px-3 py-1 text-xs font-semibold text-cream/40">
+          {inquiries.length} total
+        </span>
+      </div>
 
-      <section className={cardBase}>
+      {/* Status summary tiles */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {leadStatuses.map((s) => (
+          <button
+            key={s}
+            type="button"
+            onClick={() => setStatusFilter(statusFilter === s ? "all" : s)}
+            className={`rounded-xl border px-4 py-3 text-left transition ${
+              statusFilter === s
+                ? "border-blue/40 bg-blue/[0.1]"
+                : "border-cream/[0.09] bg-cream/[0.03] hover:bg-cream/[0.06]"
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              <span className={`h-2 w-2 rounded-full ${statusDotColors[s]}`} />
+              <span className="font-mono text-[0.6rem] uppercase tracking-[0.15em] text-cream/40">
+                {formatLabel(s)}
+              </span>
+            </div>
+            <p className={`mt-2 text-2xl font-semibold ${statusFilter === s ? "text-blue" : "text-cream"}`}>
+              {counts[s] || 0}
+            </p>
+          </button>
+        ))}
+      </div>
+
+      {/* Filters */}
+      <div className={cardBase}>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className={labelBase}>
-            Filter by inquiry type
+            Inquiry type
             <select
               className={inputBase}
               value={typeFilter}
-              onChange={(event) => setTypeFilter(event.target.value)}
+              onChange={(e) => setTypeFilter(e.target.value)}
             >
               <option value="all">All types</option>
-              {inquiryTypes.map((type) => (
-                <option key={type} value={type}>
-                  {formatLabel(type)}
-                </option>
+              {inquiryTypes.map((t) => (
+                <option key={t} value={t}>{formatLabel(t)}</option>
               ))}
             </select>
           </label>
           <label className={labelBase}>
-            Filter by status
+            Status
             <select
               className={inputBase}
               value={statusFilter}
-              onChange={(event) => setStatusFilter(event.target.value)}
+              onChange={(e) => setStatusFilter(e.target.value)}
             >
               <option value="all">All statuses</option>
-              {leadStatuses.map((status) => (
-                <option key={status} value={status}>
-                  {formatLabel(status)}
-                </option>
+              {leadStatuses.map((s) => (
+                <option key={s} value={s}>{formatLabel(s)}</option>
               ))}
             </select>
           </label>
         </div>
-      </section>
+      </div>
 
+      {/* Feedback banner */}
       {feedback.message && (
         <p
-          className={`rounded-[14px] px-4 py-3 text-sm ${
+          className={`rounded-xl px-4 py-3 text-sm ${
             feedback.type === "error"
-              ? "border border-rose-200 bg-rose-50 text-rose-700"
-              : "border border-emerald-200 bg-emerald-50 text-emerald-700"
+              ? "border border-rose-500/30 bg-rose-500/[0.08] text-rose-400"
+              : "border border-emerald-500/30 bg-emerald-500/[0.08] text-emerald-400"
           }`}
         >
           {feedback.message}
         </p>
       )}
 
-      <section className="grid gap-5">
+      {/* Lead cards */}
+      <div className="grid gap-5">
         {filteredInquiries.length === 0 && (
           <div className={cardBase}>
-            <p className="text-sm text-ink/60">No leads found for the current filters.</p>
+            <p className="text-sm text-cream/40">No leads found for the current filters.</p>
           </div>
         )}
 
@@ -201,69 +229,86 @@ export default function AdminLeads() {
           const status = resolveStatus(draft.status);
           return (
             <article key={lead.id} className={cardBase}>
+              {/* Lead header */}
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <h3 className="text-lg font-semibold">{lead.fullName || "Unknown contact"}</h3>
-                  <p className="mt-1 text-sm text-ink/70">
-                    {lead.companyName || "No company"} / {formatLabel(lead.inquiryType)}
+                  <h3 className="font-semibold text-cream">{lead.fullName || "Unknown contact"}</h3>
+                  <p className="mt-0.5 text-xs text-cream/45">
+                    {lead.companyName || "No company"}
                   </p>
                 </div>
-                <span className={`${pillBase} ${statusStyles[status]}`}>{formatLabel(status)}</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className={`${pillBase} ${typeColors[lead.inquiryType] || "bg-cream/[0.08] text-cream/50"}`}>
+                    {formatLabel(lead.inquiryType || "enquiry")}
+                  </span>
+                  <span className={`${pillBase} ${statusStyles[status]}`}>
+                    {formatLabel(status)}
+                  </span>
+                </div>
               </div>
 
-              <div className="mt-5 grid gap-3 text-sm text-ink/70 sm:grid-cols-2 lg:grid-cols-3">
-                <p>
-                  <span className="font-semibold text-ink">Email:</span>{" "}
-                  <a href={`mailto:${lead.email}`} className="underline decoration-ink/30 underline-offset-4">
+              {/* Lead meta grid */}
+              <div className="mt-5 grid gap-2 text-xs sm:grid-cols-2 lg:grid-cols-3">
+                <div className="rounded-lg border border-cream/[0.07] bg-cream/[0.03] px-3 py-2">
+                  <p className="font-mono text-[0.58rem] uppercase tracking-[0.15em] text-cream/30">Email</p>
+                  <a
+                    href={`mailto:${lead.email}`}
+                    className="mt-0.5 block truncate text-blue underline-offset-2 hover:underline"
+                  >
                     {lead.email || "N/A"}
                   </a>
-                </p>
-                <p>
-                  <span className="font-semibold text-ink">Phone / WhatsApp:</span>{" "}
-                  {lead.phone || "N/A"}
-                </p>
-                <p>
-                  <span className="font-semibold text-ink">Preferred contact:</span>{" "}
-                  {formatLabel(lead.preferredContactMethod || "email")}
-                </p>
-                <p>
-                  <span className="font-semibold text-ink">Submitted:</span>{" "}
-                  {formatTimestamp(lead.submittedAt || lead.createdAt)}
-                </p>
+                </div>
+                <div className="rounded-lg border border-cream/[0.07] bg-cream/[0.03] px-3 py-2">
+                  <p className="font-mono text-[0.58rem] uppercase tracking-[0.15em] text-cream/30">Phone</p>
+                  <p className="mt-0.5 text-cream/70">{lead.phone || "N/A"}</p>
+                </div>
+                <div className="rounded-lg border border-cream/[0.07] bg-cream/[0.03] px-3 py-2">
+                  <p className="font-mono text-[0.58rem] uppercase tracking-[0.15em] text-cream/30">Contact pref.</p>
+                  <p className="mt-0.5 text-cream/70">{formatLabel(lead.preferredContactMethod || "email")}</p>
+                </div>
+                <div className="rounded-lg border border-cream/[0.07] bg-cream/[0.03] px-3 py-2">
+                  <p className="font-mono text-[0.58rem] uppercase tracking-[0.15em] text-cream/30">Submitted</p>
+                  <p className="mt-0.5 text-cream/70">{formatTimestamp(lead.submittedAt || lead.createdAt)}</p>
+                </div>
                 {lead.inquiryType === "system_quote" && (
                   <>
-                    <p>
-                      <span className="font-semibold text-ink">System type:</span>{" "}
-                      {lead.systemType === "other"
-                        ? lead.systemTypeOther || "Other"
-                        : formatLabel(lead.systemType || "not specified")}
-                    </p>
-                    <p>
-                      <span className="font-semibold text-ink">Preferred plan / timeline:</span>{" "}
-                      {formatBudgetRange(lead.budgetRange)} /{" "}
-                      {formatLabel(lead.timeline || "not specified")}
-                    </p>
+                    <div className="rounded-lg border border-cream/[0.07] bg-cream/[0.03] px-3 py-2">
+                      <p className="font-mono text-[0.58rem] uppercase tracking-[0.15em] text-cream/30">System type</p>
+                      <p className="mt-0.5 text-cream/70">
+                        {lead.systemType === "other"
+                          ? lead.systemTypeOther || "Other"
+                          : formatLabel(lead.systemType || "not specified")}
+                      </p>
+                    </div>
+                    <div className="rounded-lg border border-cream/[0.07] bg-cream/[0.03] px-3 py-2">
+                      <p className="font-mono text-[0.58rem] uppercase tracking-[0.15em] text-cream/30">Budget / Timeline</p>
+                      <p className="mt-0.5 text-cream/70">
+                        {formatBudgetRange(lead.budgetRange)} / {formatLabel(lead.timeline || "TBD")}
+                      </p>
+                    </div>
                   </>
                 )}
               </div>
 
-              <div className="mt-5 rounded-[14px] border border-ink/10 bg-white/70 p-4">
-                <p className="text-xs uppercase tracking-[0.2em] text-ink/50">Request details</p>
-                <p className="mt-2 text-sm text-ink/80">{resolveSummary(lead)}</p>
+              {/* Request details */}
+              <div className="mt-4 rounded-xl border border-cream/[0.08] bg-cream/[0.025] px-4 py-3">
+                <p className="font-mono text-[0.58rem] uppercase tracking-[0.2em] text-cream/30">
+                  Request details
+                </p>
+                <p className="mt-2 text-sm leading-relaxed text-cream/65">{resolveSummary(lead)}</p>
               </div>
 
-              <div className="mt-5 grid gap-4 lg:grid-cols-[minmax(0,0.45fr)_minmax(0,0.55fr)]">
+              {/* Edit controls */}
+              <div className="mt-5 grid gap-4 lg:grid-cols-[minmax(0,0.4fr)_minmax(0,0.6fr)]">
                 <label className={labelBase}>
                   Status
                   <select
                     className={inputBase}
                     value={status}
-                    onChange={(event) => updateDraft(lead.id, { status: event.target.value })}
+                    onChange={(e) => updateDraft(lead.id, { status: e.target.value })}
                   >
-                    {leadStatuses.map((statusOption) => (
-                      <option key={statusOption} value={statusOption}>
-                        {formatLabel(statusOption)}
-                      </option>
+                    {leadStatuses.map((s) => (
+                      <option key={s} value={s}>{formatLabel(s)}</option>
                     ))}
                   </select>
                 </label>
@@ -272,28 +317,26 @@ export default function AdminLeads() {
                   <textarea
                     className={textareaBase}
                     value={draft.adminNotes || ""}
-                    onChange={(event) => updateDraft(lead.id, { adminNotes: event.target.value })}
+                    onChange={(e) => updateDraft(lead.id, { adminNotes: e.target.value })}
                     placeholder="Capture follow-up notes, next actions, and owner."
-                  ></textarea>
+                  />
                 </label>
               </div>
 
               <div className="mt-4">
                 <button
-                  className={`${buttonPrimary} ${
-                    savingId === lead.id ? "cursor-not-allowed opacity-70" : ""
-                  }`}
+                  className={`${buttonPrimary} ${savingId === lead.id ? "cursor-not-allowed opacity-60" : ""}`}
                   type="button"
                   disabled={savingId === lead.id}
                   onClick={() => handleSave(lead)}
                 >
-                  {savingId === lead.id ? "Saving..." : "Save lead updates"}
+                  {savingId === lead.id ? "Saving…" : "Save lead updates"}
                 </button>
               </div>
             </article>
           );
         })}
-      </section>
+      </div>
     </div>
   );
 }

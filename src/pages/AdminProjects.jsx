@@ -4,10 +4,16 @@ import { useOutletContext } from "react-router-dom";
 import Dialog from "../components/Dialog.jsx";
 import { db } from "../firebase.js";
 import {
+  normalizeClientIds,
+  syncProjectClientAccess,
+  syncProjectMirrors
+} from "../utils/clientAccess.js";
+import {
   buttonGhost,
   buttonPrimary,
   buttonSubtle,
   cardBase,
+  defaultBoardColumns,
   inputBase,
   labelBase,
   pillBase,
@@ -17,6 +23,32 @@ import {
   projectStatusStyles,
   rowCard
 } from "./adminData";
+
+const genColId = () => Math.random().toString(36).slice(2, 11);
+const makeDefaultColumns = () =>
+  defaultBoardColumns.map((name, i) => ({ id: genColId(), name, order: i }));
+
+const defaultCurrency = "ZAR";
+
+const parseAmountToMinor = (value) => {
+  if (!value) return 0;
+  const n = Number(String(value).replace(/[^0-9.]/g, ""));
+  return Number.isNaN(n) ? 0 : Math.round(n * 100);
+};
+
+const buildClientSnapshot = (client) => {
+  if (!client) return { name: "Unknown client" };
+  const email =
+    Array.isArray(client.emails) && client.emails.length > 0
+      ? client.emails[0]
+      : client.email || "";
+  return {
+    name: client.name || client.companyName || "Client",
+    ...(email && { email }),
+    ...(client.taxNumber && { taxNumber: client.taxNumber }),
+    ...(client.billingAddress && { billingAddress: client.billingAddress })
+  };
+};
 
 const defaultProjectForm = {
   name: "",
@@ -29,7 +61,7 @@ const defaultProjectForm = {
   clientId: ""
 };
 
-const defaultProjectEditForm = {
+const defaultEditForm = {
   name: "",
   service: projectServices[0],
   stage: projectStages[0],
@@ -39,159 +71,117 @@ const defaultProjectEditForm = {
   lead: ""
 };
 
-const defaultCurrency = "ZAR";
-
-const parseAmountToMinor = (value) => {
-  if (!value) {
-    return 0;
-  }
-  const normalized = String(value).replace(/[^0-9.]/g, "");
-  if (!normalized) {
-    return 0;
-  }
-  const parsed = Number(normalized);
-  if (Number.isNaN(parsed)) {
-    return 0;
-  }
-  return Math.round(parsed * 100);
-};
-
-const buildClientSnapshot = (client) => {
-  if (!client) {
-    return { name: "Unknown client" };
-  }
-  const primaryEmail =
-    Array.isArray(client.emails) && client.emails.length > 0
-      ? client.emails[0]
-      : client.email || "";
-  return {
-    name: client.name || client.companyName || "Client",
-    email: primaryEmail || undefined,
-    taxNumber: client.taxNumber || undefined,
-    billingAddress: client.billingAddress || undefined
-  };
-};
-
 export default function AdminProjects() {
   const { projects, clients, assignments, orgId } = useOutletContext();
-  const [projectForm, setProjectForm] = useState(defaultProjectForm);
+  const [showCreate, setShowCreate] = useState(false);
+  const [form, setForm] = useState(defaultProjectForm);
   const [editingProject, setEditingProject] = useState(null);
-  const [editForm, setEditForm] = useState(defaultProjectEditForm);
+  const [editForm, setEditForm] = useState(defaultEditForm);
 
-  const clientLookup = useMemo(() => {
-    return clients.reduce((acc, client) => {
-      acc[client.id] = client;
-      return acc;
-    }, {});
-  }, [clients]);
+  const clientLookup = useMemo(
+    () => clients.reduce((acc, c) => { acc[c.id] = c; return acc; }, {}),
+    [clients]
+  );
 
   const assignmentsByProject = useMemo(() => {
     const map = {};
-    assignments.forEach((assignment) => {
-      if (!assignment.projectId || !assignment.clientId) {
-        return;
-      }
-      if (!map[assignment.projectId]) {
-        map[assignment.projectId] = [];
-      }
-      if (!map[assignment.projectId].includes(assignment.clientId)) {
-        map[assignment.projectId].push(assignment.clientId);
-      }
+    assignments.forEach((a) => {
+      if (!a.projectId || !a.clientId) return;
+      if (!map[a.projectId]) map[a.projectId] = [];
+      if (!map[a.projectId].includes(a.clientId)) map[a.projectId].push(a.clientId);
     });
     return map;
   }, [assignments]);
 
-  const handleProjectChange = (event) => {
-    const { name, value } = event.target;
-    setProjectForm((prev) => ({ ...prev, [name]: value }));
-  };
+  const handleChange = (e) => setForm((p) => ({ ...p, [e.target.name]: e.target.value }));
+  const handleEditChange = (e) => setEditForm((p) => ({ ...p, [e.target.name]: e.target.value }));
 
-  const handleProjectSubmit = async (event) => {
-    event.preventDefault();
-    const trimmedName = projectForm.name.trim();
-    if (!trimmedName) {
-      return;
-    }
-    if (!orgId) {
-      console.error("Cannot create project without org membership.");
-      return;
-    }
-
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    const name = form.name.trim();
+    if (!name || !orgId) return;
     try {
+      const initialClientIds = normalizeClientIds(form.clientId ? [form.clientId] : []);
       const projectRef = await addDoc(collection(db, "orgs", orgId, "projects"), {
-        name: trimmedName,
-        service: projectForm.service,
-        stage: projectForm.stage,
-        status: projectForm.status,
-        dueDate: projectForm.dueDate || "",
-        budget: projectForm.budget || "",
-        lead: projectForm.lead || "",
+        name,
+        service: form.service,
+        stage: form.stage,
+        status: form.status,
+        dueDate: form.dueDate || "",
+        budget: form.budget || "",
+        lead: form.lead || "",
+        clientIds: initialClientIds,
+        columns: makeDefaultColumns(),
         createdAt: serverTimestamp()
       });
 
-      if (projectForm.clientId) {
+      if (form.clientId) {
         await addDoc(collection(db, "orgs", orgId, "assignments"), {
           projectId: projectRef.id,
-          clientId: projectForm.clientId,
+          clientId: form.clientId,
           access: "Owner",
           lastActive: "Just added",
           createdAt: serverTimestamp()
         });
-      }
 
-      if (orgId) {
-        const client = projectForm.clientId ? clientLookup[projectForm.clientId] : null;
-        const unitPriceMinor = parseAmountToMinor(projectForm.budget);
-        const baseMinor = unitPriceMinor;
-        const lineItem = {
-          itemId: null,
-          name: `Project kickoff: ${trimmedName}`,
-          description: "",
-          quantity: 1,
-          unitPriceMinor,
-          taxId: null,
-          computed: {
-            baseMinor,
-            discountMinor: 0,
-            netMinor: baseMinor,
-            taxMinor: 0,
-            totalMinor: baseMinor
-          }
-        };
-        const totals = {
-          subtotalMinor: baseMinor,
-          discountTotalMinor: 0,
-          taxTotalMinor: 0,
-          totalMinor: baseMinor
-        };
-        const dueDateValue = projectForm.dueDate ? new Date(projectForm.dueDate) : null;
-        const dueDate =
-          dueDateValue && !Number.isNaN(dueDateValue.getTime())
-            ? Timestamp.fromDate(dueDateValue)
-            : null;
-
-        await addDoc(collection(db, "orgs", orgId, "invoices"), {
-          invoiceNumber: "",
-          status: "draft",
-          clientId: projectForm.clientId || "",
-          clientSnapshot: buildClientSnapshot(client),
-          currency: client?.currencyOverride || defaultCurrency,
-          issueDate: Timestamp.now(),
-          dueDate,
-          lineItems: [lineItem],
-          totals,
-          amountPaidMinor: 0,
-          balanceDueMinor: totals.totalMinor,
-          notes: "",
+        await syncProjectClientAccess({
+          db,
+          orgId,
           projectId: projectRef.id,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp()
+          clientIds: initialClientIds
         });
       }
 
-      setProjectForm(defaultProjectForm);
-    } catch (error) {
-      console.error("Failed to create project:", error);
+      const client = form.clientId ? clientLookup[form.clientId] : null;
+      const unitPriceMinor = parseAmountToMinor(form.budget);
+      const dueDate =
+        form.dueDate && !Number.isNaN(new Date(form.dueDate).getTime())
+          ? Timestamp.fromDate(new Date(form.dueDate))
+          : null;
+
+      await addDoc(collection(db, "orgs", orgId, "invoices"), {
+        invoiceNumber: "",
+        status: "draft",
+        clientId: form.clientId || "",
+        clientSnapshot: buildClientSnapshot(client),
+        currency: client?.currencyOverride || defaultCurrency,
+        issueDate: Timestamp.now(),
+        dueDate,
+        lineItems: [
+          {
+            itemId: null,
+            name: `Project kickoff: ${name}`,
+            description: "",
+            quantity: 1,
+            unitPriceMinor,
+            taxId: null,
+            computed: {
+              baseMinor: unitPriceMinor,
+              discountMinor: 0,
+              netMinor: unitPriceMinor,
+              taxMinor: 0,
+              totalMinor: unitPriceMinor
+            }
+          }
+        ],
+        totals: {
+          subtotalMinor: unitPriceMinor,
+          discountTotalMinor: 0,
+          taxTotalMinor: 0,
+          totalMinor: unitPriceMinor
+        },
+        amountPaidMinor: 0,
+        balanceDueMinor: unitPriceMinor,
+        notes: "",
+        projectId: projectRef.id,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+
+      setForm(defaultProjectForm);
+      setShowCreate(false);
+    } catch (err) {
+      console.error("Failed to create project:", err);
     }
   };
 
@@ -210,255 +200,275 @@ export default function AdminProjects() {
 
   const closeEdit = () => {
     setEditingProject(null);
-    setEditForm(defaultProjectEditForm);
+    setEditForm(defaultEditForm);
   };
 
-  const handleEditChange = (event) => {
-    const { name, value } = event.target;
-    setEditForm((prev) => ({ ...prev, [name]: value }));
-  };
-
-  const handleEditSubmit = async (event) => {
-    event.preventDefault();
-    if (!editingProject) {
-      return;
-    }
-
-    const trimmedName = editForm.name.trim();
-    if (!trimmedName) {
-      return;
-    }
-
+  const handleEditSubmit = async (e) => {
+    e.preventDefault();
+    const name = editForm.name.trim();
+    if (!name || !editingProject) return;
     try {
       await updateDoc(doc(db, "orgs", orgId, "projects", editingProject.id), {
-        name: trimmedName,
+        name,
         service: editForm.service,
         stage: editForm.stage,
         status: editForm.status,
         dueDate: editForm.dueDate || "",
         budget: editForm.budget || "",
         lead: editForm.lead || "",
+        clientIds: normalizeClientIds(assignmentsByProject[editingProject.id] || editingProject.clientIds || []),
         updatedAt: serverTimestamp()
       });
+      await syncProjectMirrors({
+        db,
+        orgId,
+        projectId: editingProject.id,
+        clientIds: normalizeClientIds(
+          assignmentsByProject[editingProject.id] || editingProject.clientIds || []
+        ),
+        previousClientIds: normalizeClientIds(editingProject.clientIds || [])
+      });
       closeEdit();
-    } catch (error) {
-      console.error("Failed to update project:", error);
+    } catch (err) {
+      console.error("Failed to update project:", err);
     }
   };
 
   return (
-    <div className="space-y-8">
-      <section>
-        <p className="font-mono text-xs uppercase tracking-[0.3em] text-violet">Projects</p>
-        <h1 className="mt-3 font-serif text-3xl sm:text-4xl">
-          Create, assign, and track every active project.
-        </h1>
-        <p className="mt-3 text-ink/70">
-          Build new engagements, set timelines, and link clients so they can access their project hubs.
-        </p>
-      </section>
-
-      <section className="grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
-        <div className={cardBase}>
-          <div className="flex items-center justify-between gap-4">
-            <h3 className="text-lg font-semibold">Project roster</h3>
-            <span className="text-xs uppercase tracking-[0.2em] text-ink/50">
-              {projects.length} total
-            </span>
-          </div>
-          <div className="mt-6 space-y-4">
-            {projects.length === 0 && (
-              <p className="text-sm text-ink/60">No projects yet.</p>
-            )}
-            {projects.map((project) => {
-              const assignedClientIds = assignmentsByProject[project.id] || [];
-              return (
-                <article key={project.id} className={rowCard}>
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <p className="text-xs uppercase tracking-[0.2em] text-ink/50">
-                        {project.service}
-                      </p>
-                      <h4 className="mt-1 text-lg font-semibold">{project.name}</h4>
-                      <p className="mt-1 text-sm text-ink/70">{project.stage}</p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <button
-                        className={buttonSubtle}
-                        type="button"
-                        onClick={() => openEdit(project)}
-                      >
-                        Edit
-                      </button>
-                      <span className={`${pillBase} ${projectStatusStyles[project.status]}`}>
-                        {project.status}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="mt-4 grid gap-3 text-xs text-ink/70 sm:grid-cols-3">
-                    <div>
-                      <p className="uppercase tracking-[0.2em] text-ink/50">Lead</p>
-                      <p className="mt-1 text-sm font-semibold text-ink">
-                        {project.lead || "Unassigned"}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="uppercase tracking-[0.2em] text-ink/50">Due</p>
-                      <p className="mt-1 text-sm font-semibold text-ink">
-                        {project.dueDate || "TBD"}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="uppercase tracking-[0.2em] text-ink/50">Budget</p>
-                      <p className="mt-1 text-sm font-semibold text-ink">
-                        {project.budget || "TBD"}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    {assignedClientIds.length === 0 && (
-                      <span className={`${pillBase} bg-ink/5 text-ink/60`}>No client</span>
-                    )}
-                    {assignedClientIds.map((clientId) => {
-                      const client = clientLookup[clientId];
-                      const label = client?.companyName || client?.name || "Unassigned";
-                      return (
-                        <span key={`${project.id}-${clientId}`} className={`${pillBase} bg-ink/5 text-ink/70`}>
-                          {label}
-                        </span>
-                      );
-                    })}
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+    <div className="space-y-7">
+      {/* Header */}
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-cream/[0.07] pb-6">
+        <div>
+          <p className="font-mono text-[0.65rem] uppercase tracking-[0.3em] text-blue">Projects</p>
+          <h1 className="mt-1 font-serif text-3xl text-cream">Project roster</h1>
+          <p className="mt-1.5 text-sm text-cream/45">
+            Create projects, set timelines, and link clients.
+          </p>
         </div>
+        <div className="flex items-center gap-3">
+          <span className="rounded-full bg-cream/[0.06] px-3 py-1 text-xs font-semibold text-cream/40">
+            {projects.length} total
+          </span>
+          <button
+            type="button"
+            onClick={() => { setForm(defaultProjectForm); setShowCreate(true); }}
+            className={buttonPrimary}
+          >
+            New project
+          </button>
+        </div>
+      </div>
 
-        <form className={cardBase} onSubmit={handleProjectSubmit}>
-          <div className="flex items-center justify-between gap-4">
-            <h3 className="text-lg font-semibold">Create project</h3>
-            <span className="text-xs uppercase tracking-[0.2em] text-ink/50">New</span>
-          </div>
-          <div className="mt-6 grid gap-4">
+      {/* Desktop table */}
+      <div className={`${cardBase} hidden md:block`}>
+        {projects.length === 0 ? (
+          <p className="text-sm text-cream/40">No projects yet. Create your first one.</p>
+        ) : (
+          <table className="w-full">
+            <thead>
+              <tr className="border-b border-cream/[0.08]">
+                <th className="pb-3 text-left font-mono text-[0.62rem] uppercase tracking-[0.15em] text-cream/35">Project</th>
+                <th className="pb-3 text-left font-mono text-[0.62rem] uppercase tracking-[0.15em] text-cream/35">Service</th>
+                <th className="pb-3 text-left font-mono text-[0.62rem] uppercase tracking-[0.15em] text-cream/35">Lead</th>
+                <th className="pb-3 text-left font-mono text-[0.62rem] uppercase tracking-[0.15em] text-cream/35">Due</th>
+                <th className="pb-3 text-left font-mono text-[0.62rem] uppercase tracking-[0.15em] text-cream/35">Budget</th>
+                <th className="pb-3 text-left font-mono text-[0.62rem] uppercase tracking-[0.15em] text-cream/35">Status</th>
+                <th className="pb-3" />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-cream/[0.05]">
+              {projects.map((project) => {
+                const clientIds = assignmentsByProject[project.id] || [];
+                return (
+                  <tr key={project.id} className="group">
+                    <td className="py-3 pr-4">
+                      <p className="text-sm font-semibold text-cream">{project.name}</p>
+                      <p className="text-xs text-cream/40">{project.stage}</p>
+                    </td>
+                    <td className="py-3 pr-4 text-sm text-cream/55">{project.service}</td>
+                    <td className="py-3 pr-4 text-sm text-cream/55">{project.lead || "—"}</td>
+                    <td className="py-3 pr-4 text-sm text-cream/50">{project.dueDate || "TBD"}</td>
+                    <td className="py-3 pr-4 text-sm text-cream/50">{project.budget || "TBD"}</td>
+                    <td className="py-3 pr-4">
+                      <div className="flex flex-wrap gap-1">
+                        <span className={`${pillBase} ${projectStatusStyles[project.status] || "bg-cream/10 text-cream/60"}`}>
+                          {project.status}
+                        </span>
+                        {clientIds.map((cid) => {
+                          const c = clientLookup[cid];
+                          return (
+                            <span key={`${project.id}-${cid}`} className={`${pillBase} bg-cream/[0.07] text-cream/50`}>
+                              {c?.companyName || c?.name || "Unknown"}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </td>
+                    <td className="py-3 text-right">
+                      <button className={buttonSubtle} type="button" onClick={() => openEdit(project)}>Edit</button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      {/* Mobile cards */}
+      <div className="md:hidden space-y-3">
+        {projects.length === 0 && (
+          <p className="text-sm text-cream/40">No projects yet. Create your first one.</p>
+        )}
+        {projects.map((project) => {
+          const clientIds = assignmentsByProject[project.id] || [];
+          return (
+            <article
+              key={project.id}
+              className={`${rowCard} cursor-pointer active:scale-[0.99] transition-transform`}
+              onClick={() => openEdit(project)}
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="font-mono text-[0.62rem] uppercase tracking-[0.18em] text-cream/35">{project.service}</p>
+                  <h4 className="mt-0.5 font-semibold text-cream">{project.name}</h4>
+                  <p className="mt-0.5 text-xs text-cream/45">{project.stage}</p>
+                </div>
+                <span className={`${pillBase} ${projectStatusStyles[project.status] || "bg-cream/10 text-cream/60"}`}>
+                  {project.status}
+                </span>
+              </div>
+              <div className="mt-3 grid grid-cols-3 gap-3 text-xs">
+                <div>
+                  <p className="text-cream/35 uppercase tracking-[0.15em]">Lead</p>
+                  <p className="mt-0.5 font-medium text-cream/75">{project.lead || "—"}</p>
+                </div>
+                <div>
+                  <p className="text-cream/35 uppercase tracking-[0.15em]">Due</p>
+                  <p className="mt-0.5 font-medium text-cream/75">{project.dueDate || "TBD"}</p>
+                </div>
+                <div>
+                  <p className="text-cream/35 uppercase tracking-[0.15em]">Budget</p>
+                  <p className="mt-0.5 font-medium text-cream/75">{project.budget || "TBD"}</p>
+                </div>
+              </div>
+              {clientIds.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {clientIds.map((cid) => {
+                    const c = clientLookup[cid];
+                    return (
+                      <span key={`${project.id}-${cid}`} className={`${pillBase} bg-cream/[0.07] text-cream/50`}>
+                        {c?.companyName || c?.name || "Unknown"}
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+            </article>
+          );
+        })}
+      </div>
+
+      {/* Create dialog */}
+      <Dialog open={showCreate} title="New project" onClose={() => setShowCreate(false)}>
+        <form className="grid gap-4" onSubmit={handleSubmit}>
+          <label className={labelBase}>
+            Project name
+            <input
+              className={inputBase}
+              name="name"
+              value={form.name}
+              onChange={handleChange}
+              placeholder="Launch kit redesign"
+              required
+            />
+          </label>
+          <div className="grid gap-4 sm:grid-cols-2">
             <label className={labelBase}>
-              Project name
-              <input
-                className={inputBase}
-                name="name"
-                value={projectForm.name}
-                onChange={handleProjectChange}
-                placeholder="Launch kit redesign"
-                required
-              />
-            </label>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <label className={labelBase}>
-                Service track
-                <select
-                  className={inputBase}
-                  name="service"
-                  value={projectForm.service}
-                  onChange={handleProjectChange}
-                >
-                  {projectServices.map((service) => (
-                    <option key={service} value={service}>
-                      {service}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className={labelBase}>
-                Stage
-                <select
-                  className={inputBase}
-                  name="stage"
-                  value={projectForm.stage}
-                  onChange={handleProjectChange}
-                >
-                  {projectStages.map((stage) => (
-                    <option key={stage} value={stage}>
-                      {stage}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <label className={labelBase}>
-                Project lead
-                <input
-                  className={inputBase}
-                  name="lead"
-                  value={projectForm.lead}
-                  onChange={handleProjectChange}
-                  placeholder="Owner or PM"
-                />
-              </label>
-              <label className={labelBase}>
-                Due date
-                <input
-                  className={inputBase}
-                  type="date"
-                  name="dueDate"
-                  value={projectForm.dueDate}
-                  onChange={handleProjectChange}
-                />
-              </label>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <label className={labelBase}>
-                Budget
-                <input
-                  className={inputBase}
-                  name="budget"
-                  value={projectForm.budget}
-                  onChange={handleProjectChange}
-                  placeholder="R 12 000"
-                />
-              </label>
-              <label className={labelBase}>
-                Status
-                <select
-                  className={inputBase}
-                  name="status"
-                  value={projectForm.status}
-                  onChange={handleProjectChange}
-                >
-                  {projectStatuses.map((status) => (
-                    <option key={status} value={status}>
-                      {status}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            <label className={labelBase}>
-              Primary client
-              <select
-                className={inputBase}
-                name="clientId"
-                value={projectForm.clientId}
-                onChange={handleProjectChange}
-              >
-                <option value="">Select client</option>
-                {clients.map((client) => (
-                  <option key={client.id} value={client.id}>
-                    {client.companyName || client.name} ({client.name})
-                  </option>
+              Service track
+              <select className={inputBase} name="service" value={form.service} onChange={handleChange}>
+                {projectServices.map((s) => (
+                  <option key={s} value={s}>{s}</option>
                 ))}
               </select>
             </label>
+            <label className={labelBase}>
+              Stage
+              <select className={inputBase} name="stage" value={form.stage} onChange={handleChange}>
+                {projectStages.map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className={labelBase}>
+              Project lead
+              <input
+                className={inputBase}
+                name="lead"
+                value={form.lead}
+                onChange={handleChange}
+                placeholder="Owner or PM"
+              />
+            </label>
+            <label className={labelBase}>
+              Due date
+              <input
+                className={inputBase}
+                type="date"
+                name="dueDate"
+                value={form.dueDate}
+                onChange={handleChange}
+              />
+            </label>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className={labelBase}>
+              Budget
+              <input
+                className={inputBase}
+                name="budget"
+                value={form.budget}
+                onChange={handleChange}
+                placeholder="R 12 000"
+              />
+            </label>
+            <label className={labelBase}>
+              Status
+              <select className={inputBase} name="status" value={form.status} onChange={handleChange}>
+                {projectStatuses.map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <label className={labelBase}>
+            Primary client
+            <select className={inputBase} name="clientId" value={form.clientId} onChange={handleChange}>
+              <option value="">Select client (optional)</option>
+              {clients.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.companyName || c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="text-xs text-cream/30">
+            A draft invoice is created automatically for every new project.
+          </p>
+          <div className="flex justify-end gap-3 border-t border-cream/[0.08] pt-4">
+            <button type="button" onClick={() => setShowCreate(false)} className={buttonGhost}>
+              Cancel
+            </button>
             <button className={buttonPrimary} type="submit">
               Create project
             </button>
-            <p className="text-xs text-ink/60">
-              A draft invoice is created automatically for every new project.
-            </p>
           </div>
         </form>
-      </section>
+      </Dialog>
 
+      {/* Edit dialog */}
       <Dialog open={Boolean(editingProject)} title="Edit project" onClose={closeEdit}>
         <form className="grid gap-4" onSubmit={handleEditSubmit}>
           <label className={labelBase}>
@@ -474,44 +484,25 @@ export default function AdminProjects() {
           <div className="grid gap-4 sm:grid-cols-2">
             <label className={labelBase}>
               Service track
-              <select
-                className={inputBase}
-                name="service"
-                value={editForm.service}
-                onChange={handleEditChange}
-              >
-                {projectServices.map((service) => (
-                  <option key={service} value={service}>
-                    {service}
-                  </option>
+              <select className={inputBase} name="service" value={editForm.service} onChange={handleEditChange}>
+                {projectServices.map((s) => (
+                  <option key={s} value={s}>{s}</option>
                 ))}
               </select>
             </label>
             <label className={labelBase}>
               Stage
-              <select
-                className={inputBase}
-                name="stage"
-                value={editForm.stage}
-                onChange={handleEditChange}
-              >
-                {projectStages.map((stage) => (
-                  <option key={stage} value={stage}>
-                    {stage}
-                  </option>
+              <select className={inputBase} name="stage" value={editForm.stage} onChange={handleEditChange}>
+                {projectStages.map((s) => (
+                  <option key={s} value={s}>{s}</option>
                 ))}
               </select>
             </label>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <label className={labelBase}>
-              Project lead
-              <input
-                className={inputBase}
-                name="lead"
-                value={editForm.lead}
-                onChange={handleEditChange}
-              />
+              Lead
+              <input className={inputBase} name="lead" value={editForm.lead} onChange={handleEditChange} />
             </label>
             <label className={labelBase}>
               Due date
@@ -527,36 +518,20 @@ export default function AdminProjects() {
           <div className="grid gap-4 sm:grid-cols-2">
             <label className={labelBase}>
               Budget
-              <input
-                className={inputBase}
-                name="budget"
-                value={editForm.budget}
-                onChange={handleEditChange}
-              />
+              <input className={inputBase} name="budget" value={editForm.budget} onChange={handleEditChange} />
             </label>
             <label className={labelBase}>
               Status
-              <select
-                className={inputBase}
-                name="status"
-                value={editForm.status}
-                onChange={handleEditChange}
-              >
-                {projectStatuses.map((status) => (
-                  <option key={status} value={status}>
-                    {status}
-                  </option>
+              <select className={inputBase} name="status" value={editForm.status} onChange={handleEditChange}>
+                {projectStatuses.map((s) => (
+                  <option key={s} value={s}>{s}</option>
                 ))}
               </select>
             </label>
           </div>
-          <div className="flex flex-wrap gap-3">
-            <button className={buttonPrimary} type="submit">
-              Save changes
-            </button>
-            <button className={buttonGhost} type="button" onClick={closeEdit}>
-              Cancel
-            </button>
+          <div className="flex justify-end gap-3 border-t border-cream/[0.08] pt-4">
+            <button className={buttonGhost} type="button" onClick={closeEdit}>Cancel</button>
+            <button className={buttonPrimary} type="submit">Save changes</button>
           </div>
         </form>
       </Dialog>

@@ -2,11 +2,13 @@ import { BRAND_NAME, SITE_URL, toAbsoluteUrl } from "./siteConfig.js";
 
 export function buildSiteSchemaGraph() {
   const companyDescription =
-    "Binary Baker builds business websites, web apps, client portals, and custom software solutions for South African businesses.";
+    "Binary Baker provides graphic design, SEO, websites, mobile applications, and custom software for South African businesses.";
   const serviceOffers = [
-    { "@type": "Offer", itemOffered: { "@type": "Service", name: "Business Websites" } },
-    { "@type": "Offer", itemOffered: { "@type": "Service", name: "Web App Development" } },
-    { "@type": "Offer", itemOffered: { "@type": "Service", name: "Custom Software Solutions" } },
+    { "@type": "Offer", itemOffered: { "@type": "Service", name: "Graphic Design" } },
+    { "@type": "Offer", itemOffered: { "@type": "Service", name: "SEO" } },
+    { "@type": "Offer", itemOffered: { "@type": "Service", name: "Websites" } },
+    { "@type": "Offer", itemOffered: { "@type": "Service", name: "Mobile Applications" } },
+    { "@type": "Offer", itemOffered: { "@type": "Service", name: "Custom Software" } },
     { "@type": "Offer", itemOffered: { "@type": "Service", name: "E-Commerce Integrations" } },
     { "@type": "Offer", itemOffered: { "@type": "Service", name: "Website Maintenance" } }
   ];

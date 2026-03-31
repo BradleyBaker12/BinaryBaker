@@ -2,14 +2,36 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
+
     function signedIn() {
       return request.auth != null;
+    }
+
+    function userPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function hasUserDoc(uid) {
+      return signedIn() && exists(userPath(uid));
+    }
+
+    function userDoc(uid) {
+      return get(userPath(uid));
+    }
+
+    function isEndUserRole(role) {
+      return role is string && role.lower() in ["client", "customer"];
     }
 
     function isPlatformAdmin() {
       return signedIn() && (
         request.auth.token.admin == true ||
-        request.auth.token.role == "admin"
+        request.auth.token.role in ["admin", "super-admin"] ||
+        (hasUserDoc(request.auth.uid) &&
+          (
+            userDoc(request.auth.uid).data.admin == true ||
+            userDoc(request.auth.uid).data.role in ["admin", "super-admin"]
+          ))
       );
     }
 
@@ -34,23 +56,109 @@ service cloud.firestore {
     }
 
     function isOrgAdmin(orgId) {
-      return isOrgMember(orgId) && orgRole(orgId) in ["owner", "admin"];
+      return isOrgMember(orgId) && orgRole(orgId) in ["owner", "admin", "super-admin"];
     }
 
     function canManageBilling(orgId) {
-      return isOrgMember(orgId) && orgRole(orgId) in ["owner", "admin", "finance"];
+      return isOrgMember(orgId) && orgRole(orgId) in ["owner", "admin", "super-admin", "finance"];
     }
 
     function canManageSales(orgId) {
-      return isOrgMember(orgId) && orgRole(orgId) in ["owner", "admin", "finance", "sales"];
+      return isOrgMember(orgId) && orgRole(orgId) in ["owner", "admin", "super-admin", "finance", "sales"];
     }
 
     function canReadBilling(orgId) {
       return isOrgMember(orgId);
     }
 
+    function isLinkedClient(orgId, clientId) {
+      return signedIn() &&
+        clientId != null &&
+        clientId != "" &&
+        exists(/databases/$(database)/documents/orgs/$(orgId)/clients/$(clientId)) &&
+        get(/databases/$(database)/documents/orgs/$(orgId)/clients/$(clientId)).data.linkedUid == request.auth.uid;
+    }
+
+    function linkedClientId() {
+      return hasUserDoc(request.auth.uid) &&
+        userDoc(request.auth.uid).data.linkedClientId is string &&
+        userDoc(request.auth.uid).data.linkedClientId != ""
+          ? userDoc(request.auth.uid).data.linkedClientId
+          : null;
+    }
+
+    function hasClientAccessToId(orgId, clientId) {
+      return signedIn() &&
+        clientId != null &&
+        clientId != "" &&
+        (
+          isLinkedClient(orgId, clientId) ||
+          linkedClientId() == clientId
+        );
+    }
+
+    function hasClientAccessToAny(clientIds) {
+      return signedIn() &&
+        linkedClientId() != null &&
+        clientIds is list &&
+        clientIds.hasAny([linkedClientId()]);
+    }
+
+    function staffInvitePath(orgId) {
+      return /databases/$(database)/documents/orgs/$(orgId)/staffInvites/$(request.auth.token.email);
+    }
+
+    function hasClaimableStaffInvite(orgId) {
+      return signedIn() &&
+        request.auth.token.email != null &&
+        exists(staffInvitePath(orgId)) &&
+        get(staffInvitePath(orgId)).data.status in ["invited", "active"];
+    }
+
+    function invitedStaffRole(orgId) {
+      return get(staffInvitePath(orgId)).data.role;
+    }
+
     match /users/{uid} {
-      allow read, write: if signedIn() && uid == request.auth.uid;
+      allow read: if signedIn() && uid == request.auth.uid;
+      allow create: if signedIn() &&
+        uid == request.auth.uid &&
+        request.resource.data.uid == request.auth.uid &&
+        isEndUserRole(request.resource.data.role) &&
+        request.resource.data.admin != true &&
+        request.resource.data.isAdmin != true &&
+        (
+          !("linkedClientId" in request.resource.data) ||
+          request.resource.data.linkedClientId == null ||
+          request.resource.data.linkedClientId is string
+        );
+      allow update: if signedIn() &&
+        uid == request.auth.uid &&
+        (
+          !("role" in resource.data) ||
+          isEndUserRole(resource.data.role)
+        ) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          "displayName",
+          "email",
+          "lastLoginAt",
+          "linkedClientId",
+          "photoURL",
+          "role",
+          "updatedAt"
+        ]) &&
+        request.resource.data.admin != true &&
+        request.resource.data.isAdmin != true &&
+        (
+          !("role" in request.resource.data) ||
+          (
+            isEndUserRole(request.resource.data.role) &&
+            (
+              !("role" in resource.data) ||
+              isEndUserRole(resource.data.role)
+            )
+          )
+        );
       allow read, write: if isPlatformAdmin();
     }
 
@@ -66,13 +174,84 @@ service cloud.firestore {
 
       match /members/{memberId} {
         allow read: if (signedIn() && memberId == request.auth.uid) || isOrgMember(orgId);
-        allow create, update, delete: if isOrgAdmin(orgId);
+        allow create: if isOrgAdmin(orgId) || isPlatformAdmin() || (
+          signedIn() &&
+          memberId == request.auth.uid &&
+          hasClaimableStaffInvite(orgId) &&
+          request.resource.data.uid == request.auth.uid &&
+          request.resource.data.email == request.auth.token.email &&
+          request.resource.data.role == invitedStaffRole(orgId) &&
+          request.resource.data.status == "active"
+        );
+        allow update: if isOrgAdmin(orgId) || isPlatformAdmin() || (
+          signedIn() &&
+          memberId == request.auth.uid &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            "displayName",
+            "lastSeenAt",
+            "photoURL",
+            "updatedAt"
+          ])
+        );
+        allow delete: if isOrgAdmin(orgId) || isPlatformAdmin();
+      }
+
+      match /staffInvites/{inviteId} {
+        allow read: if isOrgAdmin(orgId) ||
+          isPlatformAdmin() ||
+          (signedIn() && request.auth.token.email != null && inviteId == request.auth.token.email);
+        allow create, delete: if isOrgAdmin(orgId) || isPlatformAdmin();
+        allow update: if isOrgAdmin(orgId) ||
+          isPlatformAdmin() ||
+          (
+            signedIn() &&
+            request.auth.token.email != null &&
+            inviteId == request.auth.token.email &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              "claimedAt",
+              "claimedUid",
+              "status",
+              "updatedAt"
+            ]) &&
+            request.resource.data.claimedUid == request.auth.uid &&
+            request.resource.data.status == "claimed"
+          );
       }
 
       match /clients/{clientId} {
-        allow read: if canReadBilling(orgId);
-        allow create, update: if canManageSales(orgId);
+        allow read: if canReadBilling(orgId) ||
+          (signedIn() && resource.data.linkedUid == request.auth.uid) ||
+          (signedIn() && request.auth.token.email != null &&
+            "emails" in resource.data &&
+            resource.data.emails.hasAny([request.auth.token.email])) ||
+          (signedIn() && request.auth.token.email != null &&
+            "email" in resource.data &&
+            resource.data.email == request.auth.token.email);
+        allow create: if canManageSales(orgId);
+        allow update: if canManageSales(orgId) ||
+          (signedIn() &&
+            (
+              ("emails" in resource.data && resource.data.emails.hasAny([request.auth.token.email])) ||
+              ("email" in resource.data && resource.data.email == request.auth.token.email)
+            ) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(["linkedUid"]) &&
+            request.resource.data.linkedUid == request.auth.uid);
         allow delete: if canManageBilling(orgId);
+
+        match /projects/{projectId} {
+          allow read: if isOrgMember(orgId) || hasClientAccessToId(orgId, clientId);
+          allow write: if canManageSales(orgId);
+        }
+
+        match /tasks/{taskId} {
+          allow read: if isOrgMember(orgId) || hasClientAccessToId(orgId, clientId);
+          allow write: if canManageSales(orgId);
+        }
+
+        match /documents/{docId} {
+          allow read: if isOrgMember(orgId) || hasClientAccessToId(orgId, clientId);
+          allow write: if canManageSales(orgId);
+        }
       }
 
       match /items/{itemId} {
@@ -87,29 +266,32 @@ service cloud.firestore {
       }
 
       match /invoices/{invoiceId} {
-        allow read: if canReadBilling(orgId);
+        allow read: if canReadBilling(orgId) || hasClientAccessToId(orgId, resource.data.clientId);
         allow create: if canManageBilling(orgId)
           || (canManageSales(orgId) && request.resource.data.status == "draft");
         allow update: if canManageBilling(orgId)
-          || (canManageSales(orgId)
-              && resource.data.status == "draft"
-              && request.resource.data.status == "draft");
+          || (canManageSales(orgId) &&
+            resource.data.status == "draft" &&
+            request.resource.data.status == "draft");
         allow delete: if canManageBilling(orgId);
       }
 
       match /estimates/{estimateId} {
-        allow read: if canReadBilling(orgId);
+        allow read: if canReadBilling(orgId) || hasClientAccessToId(orgId, resource.data.clientId);
         allow create: if canManageBilling(orgId)
           || (canManageSales(orgId) && request.resource.data.status == "draft");
         allow update: if canManageBilling(orgId)
-          || (canManageSales(orgId)
-              && resource.data.status == "draft"
-              && request.resource.data.status == "draft");
+          || (canManageSales(orgId) &&
+            resource.data.status in ["draft", "sent"])
+          || (hasClientAccessToId(orgId, resource.data.clientId) &&
+            resource.data.status == "sent" &&
+            request.resource.data.status in ["accepted", "declined"] &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "updatedAt"]));
         allow delete: if canManageBilling(orgId);
       }
 
       match /payments/{paymentId} {
-        allow read: if canReadBilling(orgId);
+        allow read: if canReadBilling(orgId) || hasClientAccessToId(orgId, resource.data.clientId);
         allow create: if canManageBilling(orgId) && request.resource.data.method == "manual";
         allow update, delete: if canManageBilling(orgId);
       }
@@ -144,6 +326,32 @@ service cloud.firestore {
         allow update: if canManageSales(orgId);
         allow delete: if canManageBilling(orgId);
       }
+
+      match /content/{sectionKey} {
+        allow read: if isOrgMember(orgId);
+        allow write: if isOrgAdmin(orgId);
+      }
+
+      match /blogPosts/{postId} {
+        allow read: if resource.data.status == "published" || isOrgAdmin(orgId);
+        allow create, update, delete: if isOrgAdmin(orgId);
+      }
+
+      match /documents/{docId} {
+        allow read: if isOrgMember(orgId);
+        allow create, update: if canManageSales(orgId);
+        allow delete: if isOrgAdmin(orgId);
+      }
+
+      match /paymentPlans/{planId} {
+        allow read: if isOrgMember(orgId) || hasClientAccessToId(orgId, resource.data.clientId);
+        allow create, update: if canManageBilling(orgId);
+        allow delete: if isOrgAdmin(orgId);
+      }
+    }
+
+    match /{path=**}/members/{memberId} {
+      allow read: if signedIn() && memberId == request.auth.uid;
     }
 
     match /clients/{docId} { allow read, write: if false; }

@@ -1,0 +1,114 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function userPath() {
+      return /databases/(default)/documents/users/$(request.auth.uid);
+    }
+
+    function hasUserDoc() {
+      return signedIn() && firestore.exists(userPath());
+    }
+
+    function userDoc() {
+      return firestore.get(userPath());
+    }
+
+    function memberPath(orgId) {
+      return /databases/(default)/documents/orgs/$(orgId)/members/$(request.auth.uid);
+    }
+
+    function hasMemberDoc(orgId) {
+      return signedIn() && firestore.exists(memberPath(orgId));
+    }
+
+    function memberDoc(orgId) {
+      return firestore.get(memberPath(orgId));
+    }
+
+    function isPlatformAdmin() {
+      return signedIn() && (
+        request.auth.token.admin == true ||
+        request.auth.token.role in ["admin", "super-admin"] ||
+        (hasUserDoc() && (
+          userDoc().data.admin == true ||
+          userDoc().data.role in ["admin", "super-admin"]
+        ))
+      );
+    }
+
+    function isOrgMember(orgId) {
+      return isPlatformAdmin() || (
+        hasMemberDoc(orgId) &&
+        memberDoc(orgId).data.status == "active"
+      );
+    }
+
+    function orgRole(orgId) {
+      return isPlatformAdmin() ? "owner" : memberDoc(orgId).data.role;
+    }
+
+    function canManageSales(orgId) {
+      return isOrgMember(orgId) &&
+        orgRole(orgId) in ["owner", "admin", "super-admin", "finance", "sales"];
+    }
+
+    function canManageBilling(orgId) {
+      return isOrgMember(orgId) &&
+        orgRole(orgId) in ["owner", "admin", "super-admin", "finance"];
+    }
+
+    function linkedClientId() {
+      return hasUserDoc() &&
+        userDoc().data.linkedClientId is string &&
+        userDoc().data.linkedClientId != ""
+        ? userDoc().data.linkedClientId
+        : null;
+    }
+
+    function clientDocumentMirrorPath(orgId, clientId, documentId) {
+      return /databases/(default)/documents/orgs/$(orgId)/clients/$(clientId)/documents/$(documentId);
+    }
+
+    function hasClientDocumentMirror(orgId, documentId) {
+      return documentId is string &&
+        documentId != "" &&
+        linkedClientId() != null &&
+        firestore.exists(clientDocumentMirrorPath(orgId, linkedClientId(), documentId));
+    }
+
+    function clientDocumentMirror(orgId, documentId) {
+      return firestore.get(clientDocumentMirrorPath(orgId, linkedClientId(), documentId));
+    }
+
+    function canReadClientDocument(orgId, documentId) {
+      return signedIn() &&
+        linkedClientId() != null &&
+        hasClientDocumentMirror(orgId, documentId) &&
+        clientDocumentMirror(orgId, documentId).data.visibleToClient == true;
+    }
+
+    match /orgs/{orgId}/docs/{projectId}/{fileName} {
+      allow read: if isOrgMember(orgId) ||
+        (
+          resource != null &&
+          resource.metadata.documentId is string &&
+          resource.metadata.documentId != "" &&
+          canReadClientDocument(orgId, resource.metadata.documentId)
+        );
+      allow write: if canManageSales(orgId);
+    }
+
+    match /invoices/{orgId}/{invoiceId} {
+      allow read, write: if canManageBilling(orgId);
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

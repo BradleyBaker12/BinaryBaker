@@ -87,11 +87,18 @@ function resolveSeoPayload(pageId, overrides = {}) {
     return null;
   }
 
+  const schemaRoute = {
+    ...route,
+    pageName: overrides.pageName || route.pageName,
+    serviceName: overrides.serviceName || route.serviceName,
+    schemaType: overrides.schemaType || route.schemaType
+  };
+
   const quickSummaryText = Array.isArray(route.quickSummary) ? route.quickSummary.join(" ") : "";
   const title =
     overrides.title ||
     route.seoTitle ||
-    `${route.pageName} | ${BRAND_NAME} | ${DEFAULT_CITY}`;
+    `${schemaRoute.pageName} | ${BRAND_NAME} | ${DEFAULT_CITY}`;
   const description =
     overrides.description ||
     route.metaDescription ||
@@ -104,7 +111,7 @@ function resolveSeoPayload(pageId, overrides = {}) {
   const indexable = typeof overrides.indexable === "boolean" ? overrides.indexable : route.indexable;
 
   const schemaGraph = indexable
-    ? [...buildSiteSchemaGraph(), ...buildPageSchema(route, canonicalUrl, description)]
+    ? [...buildSiteSchemaGraph(), ...buildPageSchema(schemaRoute, canonicalUrl, description)]
     : [];
 
   return {
@@ -130,7 +137,10 @@ export default function useSeoPage(pageId, overrides = {}) {
       overrides.ogTitle,
       overrides.ogDescription,
       overrides.ogImage,
-      overrides.indexable
+      overrides.indexable,
+      overrides.pageName,
+      overrides.serviceName,
+      overrides.schemaType
     ]
   );
 
