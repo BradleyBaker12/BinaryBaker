@@ -1,3 +1,4 @@
+import MarketingLayout from "../components/MarketingLayout.jsx";
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { signInWithCustomToken } from "firebase/auth";
@@ -98,10 +99,10 @@ export default function SetupPassword() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#040610]">
+    <MarketingLayout><div className="account-setup">
       {/* Top bar */}
       <div className="border-b border-cream/[0.06] px-6 py-4">
-        <p className="font-serif text-lg font-bold tracking-tight text-cream">Binary Baker</p>
+        <a href="/" className="font-serif text-lg font-bold tracking-tight text-cream">Binary Baker <span aria-hidden="true">↗</span></a>
       </div>
 
       {/* Content */}
@@ -256,6 +257,6 @@ export default function SetupPassword() {
           )}
         </div>
       </div>
-    </div>
+    </div></MarketingLayout>
   );
 }

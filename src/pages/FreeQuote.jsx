@@ -154,22 +154,22 @@ export default function FreeQuote() {
     <MarketingLayout>
       <HeroSplitSection
         breadcrumbs={page.breadcrumbs}
-        eyebrow="Basic Demo — R1500"
+        eyebrow="Start your project"
         title="See it before you commit."
-        description="We build you a working demo based on your requirements for R1500. Structure and function — so you can see exactly what you're getting before we quote for the full build."
+        description="We build you a working demo based on your requirements. Structure and function — so you can see exactly what you're getting before we quote for the full build."
         primaryAction={{ to: "/services", label: "Review services first" }}
         secondaryAction={{ to: "/contact", label: "Contact directly" }}
         stats={[
-          { value: "R1500", label: "flat demo fee" },
           { value: "48hrs", label: "first response" },
+          { value: "100%", label: "remote-capable" },
         ]}
         panel={{
           type: "process",
           label: "How it works",
           steps: [
             { title: "Fill in your requirements",  detail: "Tell us what you need. We'll review it within 48 hours." },
-            { title: "We build a basic demo",       detail: "R1500 flat fee. Structure and function — no styling yet." },
-            { title: "You review and decide",       detail: "Happy with the demo? We then quote for the full build." },
+            { title: "We build a working demo",    detail: "Structure and function first — so you can see exactly what you're getting." },
+            { title: "You review and decide",      detail: "Happy with the demo? We then scope and quote for the full build." },
           ],
         }}
       />
@@ -295,16 +295,16 @@ export default function FreeQuote() {
               disabled={status.loading}
               className={`inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue px-5 py-3.5 text-sm font-semibold text-cream transition hover:bg-blue/90 ${status.loading ? "cursor-not-allowed opacity-70" : ""}`}
             >
-              {status.loading ? "Sending…" : "Request Your Basic Demo"}
+              {status.loading ? "Sending…" : "Submit your project brief"}
             </button>
 
             {status.error && (
-              <p className="rounded-xl border border-red-400/30 bg-red-900/15 px-4 py-3 text-sm text-red-300">
+              <p role="alert" className="rounded-xl border border-red-400/30 bg-red-900/15 px-4 py-3 text-sm text-red-300">
                 {status.error}
               </p>
             )}
             {status.success && (
-              <p className="rounded-xl border border-emerald-500/30 bg-emerald-900/15 px-4 py-3 text-sm text-emerald-300">
+              <p role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-900/15 px-4 py-3 text-sm text-emerald-300">
                 {status.success}
               </p>
             )}
@@ -317,9 +317,9 @@ export default function FreeQuote() {
               <h3 className="font-sans text-xl font-bold text-cream">Demo first, full quote after</h3>
               <div className="mt-5 grid gap-4">
                 {[
-                  { label: "Step 1 — R1500 basic demo", body: "We build a working demo based on your info — no polish, just structure and function so you can see the direction." },
-                  { label: "Step 2 — You review it",   body: "If you're happy and want to move forward, we scope the full build and send a proper quote." },
-                  { label: "No surprises",             body: "The R1500 is a flat fee for the demo. The full quote only comes once you've seen what we can do." },
+                  { label: "Step 1 — Working demo",  body: "We build a working demo based on your info — no polish, just structure and function so you can see the direction." },
+                  { label: "Step 2 — You review it", body: "If you're happy and want to move forward, we scope the full build and send a proper quote." },
+                  { label: "No surprises",           body: "The full quote only comes once you've seen what we can do. No commitment until you're ready." },
                 ].map(({ label, body }) => (
                   <div key={label} className="rounded-xl border border-cream/[0.08] bg-cream/[0.03] px-4 py-4">
                     <p className="text-sm font-semibold text-cream/80">{label}</p>

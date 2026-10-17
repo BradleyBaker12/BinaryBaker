@@ -1,8 +1,7 @@
 import { signOut } from "firebase/auth";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { auth } from "../firebase.js";
-import { brandLink, buttonGhost, pageHeader, pageShell } from "../styles/uiTokens.js";
-import BrandLogo from "./BrandLogo.jsx";
+import WorkspaceFrame from "./WorkspaceFrame.jsx";
 
 export default function ClientLayout({ children }) {
   const navigate = useNavigate();
@@ -16,22 +15,5 @@ export default function ClientLayout({ children }) {
     }
   };
 
-  return (
-    <div className={pageShell}>
-      <header className={pageHeader}>
-        <Link className={brandLink} to="/">
-          <BrandLogo />
-        </Link>
-        <div className="flex flex-wrap gap-3">
-          <button className={buttonGhost} type="button" onClick={handleSignOut}>
-            Sign out
-          </button>
-          <Link className={buttonGhost} to="/">
-            Back to site
-          </Link>
-        </div>
-      </header>
-      <main className="py-12">{children}</main>
-    </div>
-  );
+  return <WorkspaceFrame mode="customer" navGroups={[{ label: "Workspace", items: [{ to: "/customer", label: "Your projects", end: true }, { to: "/contact", label: "Contact the studio" }] }]} userLabel="Your account" onSignOut={handleSignOut}>{children}</WorkspaceFrame>;
 }

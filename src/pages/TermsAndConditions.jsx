@@ -1,4 +1,3 @@
-import Breadcrumbs from "../components/Breadcrumbs.jsx";
 import MarketingLayout from "../components/MarketingLayout.jsx";
 import RelatedPages from "../components/RelatedPages.jsx";
 import HeroSplitSection from "../components/marketing/HeroSplitSection.jsx";
@@ -180,9 +179,9 @@ export default function TermsAndConditions() {
   return (
     <MarketingLayout>
       <div className="legal-page-white">
-        <Breadcrumbs items={page.breadcrumbs} />
 
         <HeroSplitSection
+          breadcrumbs={page.breadcrumbs}
           eyebrow="Legal"
           title="Terms and Conditions"
           description="These terms govern all services provided by Binary Baker. By accepting a quotation or invoice, the client agrees to the conditions outlined below."
@@ -195,13 +194,14 @@ export default function TermsAndConditions() {
           }}
         />
 
+        <nav className="legal-contents" aria-label="On this page"><p>On this page</p>{termsSections.map((section, index) => <a key={section.title} href={`#legal-section-${index}`}>{section.title}</a>)}</nav>
         <section className="py-14 sm:py-16">
           <div className={`${surfaceCardClass} p-6 sm:p-8`}>
             <p className={sectionEyebrowLightClass}>Service Terms</p>
             <h2 className={sectionHeadingClass}>Terms governing all Binary Baker services</h2>
             <div className="mt-6 grid gap-4">
-              {termsSections.map((section) => (
-                <article key={section.number} className={`reveal ${surfaceHoverClass} p-5`}>
+              {termsSections.map((section, index) => (
+                <article id={`legal-section-${index}`} key={section.number} className={`reveal ${surfaceHoverClass} p-5`}>
                   <h3 className={sectionSubheadingClass}>
                     {section.number}. {section.title}
                   </h3>

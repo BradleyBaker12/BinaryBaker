@@ -16,8 +16,8 @@ export default function RelatedPages({ pageId }) {
   }
 
   return (
-    <section className="reveal mt-10">
-      <p className="font-mono text-[0.62rem] uppercase tracking-[0.32em] text-blue">Related Pages</p>
+    <section className="related-pages reveal mt-10">
+      <p className="font-mono text-[0.62rem] uppercase tracking-[0.32em] text-blue">Keep exploring</p>
       <div className="mt-4 grid gap-2 sm:grid-cols-2">
         {related.map((item) => (
           <Link

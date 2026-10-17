@@ -214,12 +214,12 @@ export default function Portal() {
                 </button>
 
                 {status.error && (
-                  <p className="rounded-[10px] border border-rose-500/25 bg-rose-500/10 px-3 py-2.5 text-sm text-rose-300">
+                  <p role="alert" className="rounded-[10px] border border-rose-500/25 bg-rose-500/10 px-3 py-2.5 text-sm text-rose-300">
                     {status.error}
                   </p>
                 )}
                 {status.message && (
-                  <p className="rounded-[10px] border border-blue/30 bg-blue/10 px-3 py-2.5 text-sm text-blue">
+                  <p role="status" className="rounded-[10px] border border-blue/30 bg-blue/10 px-3 py-2.5 text-sm text-blue">
                     {status.message}
                   </p>
                 )}
@@ -268,12 +268,12 @@ export default function Portal() {
                 </button>
 
                 {status.error && (
-                  <p className="rounded-[10px] border border-rose-500/25 bg-rose-500/10 px-3 py-2.5 text-sm text-rose-300">
+                  <p role="alert" className="rounded-[10px] border border-rose-500/25 bg-rose-500/10 px-3 py-2.5 text-sm text-rose-300">
                     {status.error}
                   </p>
                 )}
                 {status.message && (
-                  <p className="rounded-[10px] border border-blue/30 bg-blue/10 px-3 py-2.5 text-sm text-blue">
+                  <p role="status" className="rounded-[10px] border border-blue/30 bg-blue/10 px-3 py-2.5 text-sm text-blue">
                     {status.message}
                   </p>
                 )}

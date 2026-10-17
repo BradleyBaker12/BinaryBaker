@@ -4,7 +4,7 @@ const { defineSecret, defineString } = require("firebase-functions/params");
 const { initializeApp } = require("firebase-admin/app");
 const { getAuth } = require("firebase-admin/auth");
 const { FieldValue, getFirestore, Timestamp } = require("firebase-admin/firestore");
-const { createHash } = require("crypto");
+const { createHash, randomBytes } = require("crypto");
 const { Resend } = require("resend");
 
 initializeApp();
@@ -1083,4 +1083,149 @@ exports.billingCreateInvoiceDraft = onCall(async (request) => {
   const invoiceRef = await db.collection(`orgs/${orgId}/invoices`).add(invoiceData);
 
   return { invoiceId: invoiceRef.id };
+});
+
+// ── quoteCreateShareToken ─────────────────────────────────────────────────────
+// Checks org access: member doc OR platform-admin token claim.
+const assertOrgAccess = async (orgId, uid, authToken) => {
+  // 1. Token-level platform admin claim (no Firestore read needed)
+  if (authToken?.admin === true) return;
+  const tokenRole = authToken?.role;
+  if (tokenRole === "admin" || tokenRole === "super-admin") return;
+
+  // 2. Check member doc
+  const memberSnap = await db.doc(`orgs/${orgId}/members/${uid}`).get();
+  if (memberSnap.exists) {
+    const memberData = memberSnap.data() || {};
+    if (memberData.status !== "active") {
+      throw new HttpsError("permission-denied", "Membership is not active.");
+    }
+    return;
+  }
+
+  // 3. Fall back to users/{uid} admin flag
+  const userSnap = await db.doc(`users/${uid}`).get();
+  if (userSnap.exists) {
+    const userData = userSnap.data() || {};
+    if (userData.isAdmin === true || userData.admin === true) return;
+    const normalizedRole = String(userData.role || "").toLowerCase();
+    if (normalizedRole === "admin" || normalizedRole === "super-admin" || normalizedRole === "owner") return;
+  }
+
+  throw new HttpsError("permission-denied", "Access denied.");
+};
+
+exports.quoteCreateShareToken = onCall(async (request) => {
+  const uid = assertAuth(request);
+  const { orgId, estimateId } = request.data || {};
+
+  if (!orgId || !estimateId) {
+    throw new HttpsError("invalid-argument", "orgId and estimateId are required.");
+  }
+
+  await assertOrgAccess(orgId, uid, request.auth?.token);
+
+  const estimateRef = db.doc(`orgs/${orgId}/estimates/${estimateId}`);
+  const snap = await estimateRef.get();
+
+  if (!snap.exists) {
+    throw new HttpsError("not-found", "Quote not found.");
+  }
+
+  const data = snap.data() || {};
+
+  // Return existing token if already enabled
+  if (data.shareToken && data.shareEnabled) {
+    return { token: String(data.shareToken) };
+  }
+
+  const token = randomBytes(20).toString("hex");
+
+  // Store lookup record in top-level publicTokens collection (admin-only access)
+  await db.collection("publicTokens").doc(token).set({
+    type: "quote",
+    orgId,
+    estimateId,
+    createdAt: FieldValue.serverTimestamp()
+  });
+
+  await estimateRef.update({
+    shareToken: token,
+    shareEnabled: true,
+    updatedAt: FieldValue.serverTimestamp()
+  });
+
+  return { token };
+});
+
+// ── quoteGetByShareToken ──────────────────────────────────────────────────────
+const toMillisIndex = (value) => {
+  if (!value) return null;
+  if (typeof value.toMillis === "function") return value.toMillis();
+  if (typeof value.seconds === "number")
+    return value.seconds * 1000 + Math.round((value.nanoseconds || 0) / 1e6);
+  if (typeof value._seconds === "number")
+    return value._seconds * 1000 + Math.round((value.nanoseconds || 0) / 1e6);
+  return null;
+};
+
+exports.quoteGetByShareToken = onCall(async (request) => {
+  const { token } = request.data || {};
+
+  if (!token || typeof token !== "string") {
+    throw new HttpsError("invalid-argument", "token is required.");
+  }
+
+  const tokenSnap = await db.collection("publicTokens").doc(token).get();
+
+  if (!tokenSnap.exists) {
+    throw new HttpsError("not-found", "Quote not found.");
+  }
+
+  const tokenData = tokenSnap.data() || {};
+
+  if (tokenData.type !== "quote" || !tokenData.orgId || !tokenData.estimateId) {
+    throw new HttpsError("not-found", "Quote not found.");
+  }
+
+  const estimateSnap = await db
+    .doc(`orgs/${tokenData.orgId}/estimates/${tokenData.estimateId}`)
+    .get();
+
+  if (!estimateSnap.exists) {
+    throw new HttpsError("not-found", "Quote not found.");
+  }
+
+  const d = estimateSnap.data() || {};
+
+  if (!d.shareEnabled) {
+    throw new HttpsError("not-found", "Quote not found.");
+  }
+
+  const cs = d.clientSnapshot || {};
+  const lineItems = Array.isArray(d.lineItems) ? d.lineItems : [];
+
+  return {
+    quote: {
+      id: estimateSnap.id,
+      title: String(d.title || ""),
+      quoteNumber: String(d.quoteNumber || ""),
+      status: String(d.status || "draft"),
+      currency: String(d.currency || "ZAR"),
+      issueDate: toMillisIndex(d.issueDate),
+      expiryDate: toMillisIndex(d.expiryDate),
+      client: { name: cs.name || "Client", ...(cs.email ? { email: cs.email } : {}) },
+      lineItems: lineItems.map((li) => ({
+        name: String(li.name || ""),
+        description: String(li.description || ""),
+        quantity: Number(li.quantity ?? 0),
+        unitPriceMinor: Number(li.unitPriceMinor ?? 0),
+        discount: Number(li.discount ?? 0),
+        taxRate: Number(li.taxRate ?? 0),
+        computed: li.computed || undefined
+      })),
+      totals: d.totals || null,
+      notes: String(d.notes || "")
+    }
+  };
 });

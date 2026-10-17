@@ -98,7 +98,7 @@ function resolveSeoPayload(pageId, overrides = {}) {
   const title =
     overrides.title ||
     route.seoTitle ||
-    `${schemaRoute.pageName} | ${BRAND_NAME} | ${DEFAULT_CITY}`;
+    `${schemaRoute.pageName} | ${BRAND_NAME}`;
   const description =
     overrides.description ||
     route.metaDescription ||

@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.clientActivateAccount = exports.clientVerifyInviteToken = exports.clientSendInvite = exports.nightlyInvoiceSweep = exports.handleStripeWebhook = exports.createCheckoutSession = exports.servePublicInvoice = exports.billingGetPublicInvoice = exports.createPublicInvoiceLink = exports.billingSendInvoice = exports.billingGetInvoice = exports.billingUpdateInvoiceDraft = exports.billingCreateInvoiceDraft = void 0;
+exports.quoteGetByShareToken = exports.quoteCreateShareToken = exports.clientActivateAccount = exports.clientVerifyInviteToken = exports.clientSendInvite = exports.nightlyInvoiceSweep = exports.handleStripeWebhook = exports.createCheckoutSession = exports.servePublicInvoice = exports.billingGetPublicInvoice = exports.createPublicInvoiceLink = exports.billingSendInvoice = exports.billingGetInvoice = exports.billingUpdateInvoiceDraft = exports.billingCreateInvoiceDraft = void 0;
 var invoices_1 = require("./billing/invoices");
 Object.defineProperty(exports, "billingCreateInvoiceDraft", { enumerable: true, get: function () { return invoices_1.billingCreateInvoiceDraft; } });
 Object.defineProperty(exports, "billingUpdateInvoiceDraft", { enumerable: true, get: function () { return invoices_1.billingUpdateInvoiceDraft; } });
@@ -19,4 +19,7 @@ var invite_1 = require("./clients/invite");
 Object.defineProperty(exports, "clientSendInvite", { enumerable: true, get: function () { return invite_1.clientSendInvite; } });
 Object.defineProperty(exports, "clientVerifyInviteToken", { enumerable: true, get: function () { return invite_1.clientVerifyInviteToken; } });
 Object.defineProperty(exports, "clientActivateAccount", { enumerable: true, get: function () { return invite_1.clientActivateAccount; } });
+var quotes_1 = require("./clients/quotes");
+Object.defineProperty(exports, "quoteCreateShareToken", { enumerable: true, get: function () { return quotes_1.quoteCreateShareToken; } });
+Object.defineProperty(exports, "quoteGetByShareToken", { enumerable: true, get: function () { return quotes_1.quoteGetByShareToken; } });
 // TODO: Initialize firebase-admin here when migrating functions to TypeScript.

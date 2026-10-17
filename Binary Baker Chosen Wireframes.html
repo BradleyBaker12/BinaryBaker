@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Binary Baker — chosen wireframes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;500;700&family=Patrick+Hand&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="wire-styles.css">
+<link rel="stylesheet" href="dashboard-styles.css">
+<style>
+  html, body { height: 100%; margin: 0; background: #f0eee9; }
+  .app-banner {
+    position: fixed; top: 12px; left: 12px; z-index: 50;
+    font-family: "Caveat", cursive;
+    font-size: 22px;
+    background: #fbfaf6;
+    border: 1.5px solid #1c1a17;
+    border-radius: 8px;
+    padding: 6px 12px;
+    box-shadow: 2px 2px 0 #1c1a17;
+    pointer-events: none;
+  }
+  .app-banner small { font-family: "JetBrains Mono", monospace; font-size: 11px; color: #8a847b; display: block; }
+</style>
+</head>
+<body>
+
+<div class="app-banner">
+  Binary Baker — chosen wireframes <small>5 marketing + auth + 6 staff + 4 client · toggle Tweaks</small>
+</div>
+
+<div id="root"></div>
+
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+
+<script type="text/babel" src="design-canvas.jsx"></script>
+<script type="text/babel" src="tweaks-panel.jsx"></script>
+<script type="text/babel" src="wire-kit.jsx"></script>
+<script type="text/babel" src="home-variants.jsx"></script>
+<script type="text/babel" src="subpage-variants.jsx"></script>
+<script type="text/babel" src="dashboard-variants.jsx"></script>
+
+<script type="text/babel">
+const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
+  "density": "balanced",
+  "nav": "top",
+  "rough": 1,
+  "accent": "blue"
+}/*EDITMODE-END*/;
+
+const W = 1280;
+const H_HOME = 1080;
+const H_SUB = 1100;
+
+function App() {
+  const [t, setTweak] = useTweaks(TWEAK_DEFAULTS);
+
+  React.useEffect(() => {
+    const root = document.documentElement;
+    if (t.accent === "warm") {
+      root.style.setProperty("--accent", "#e07a3c");
+      root.style.setProperty("--accent-warm", "#1932BB");
+    } else if (t.accent === "mono") {
+      root.style.setProperty("--accent", "#1c1a17");
+      root.style.setProperty("--accent-warm", "#1c1a17");
+    } else {
+      root.style.setProperty("--accent", "#1932BB");
+      root.style.setProperty("--accent-warm", "#e07a3c");
+    }
+  }, [t.accent]);
+
+  const ctxValue = React.useMemo(() => ({
+    density: t.density,
+    nav: t.nav,
+    rough: Number(t.rough),
+  }), [t.density, t.nav, t.rough]);
+
+  return (
+    <wkCtx.Provider value={ctxValue}>
+      <DesignCanvas>
+        <DCSection id="home" title="Home" subtitle="V4 · Bold Promise — chosen direction">
+          <DCArtboard id="home-bold" label="Home — Bold Promise" width={W} height={H_HOME}><HomeBold/></DCArtboard>
+        </DCSection>
+
+        <DCSection id="services" title="Services" subtitle="A · Categorised grid">
+          <DCArtboard id="services-grid" label="Services — Categorised grid" width={W} height={H_SUB}><ServicesGrid/></DCArtboard>
+        </DCSection>
+
+        <DCSection id="portfolio" title="Portfolio" subtitle="A · Magazine mosaic">
+          <DCArtboard id="portfolio-mosaic" label="Portfolio — Magazine mosaic" width={W} height={H_SUB}><PortfolioMosaic/></DCArtboard>
+        </DCSection>
+
+        <DCSection id="about" title="About" subtitle="A · Story + values">
+          <DCArtboard id="about-story" label="About — Story + values" width={W} height={H_SUB}><AboutStory/></DCArtboard>
+        </DCSection>
+
+        <DCSection id="contact" title="Contact" subtitle="A · Form + channels">
+          <DCArtboard id="contact-split" label="Contact — Form + channels" width={W} height={H_SUB}><ContactSplit/></DCArtboard>
+        </DCSection>
+
+        <DCSection id="auth" title="Sign in" subtitle="Unified entry · role-aware redirect">
+          <DCArtboard id="signin" label="Sign in" width={W} height={H_SUB}><SignIn/></DCArtboard>
+        </DCSection>
+
+        <DCSection id="staff" title="Staff dashboard" subtitle="Studio side · manager-only sections gated">
+          <DCArtboard id="staff-overview"   label="1 · Overview"           width={W} height={H_SUB}><StaffOverview/></DCArtboard>
+          <DCArtboard id="staff-projects"   label="2 · Projects (kanban)"  width={W} height={H_SUB}><StaffProjects/></DCArtboard>
+          <DCArtboard id="staff-pdetail"    label="3 · Project detail"     width={W} height={1300}><StaffProjectDetail/></DCArtboard>
+          <DCArtboard id="staff-clients"    label="4 · Clients"            width={W} height={H_SUB}><StaffClients/></DCArtboard>
+          <DCArtboard id="staff-accounting" label="5 · Accounting (mgr)"   width={W} height={H_SUB}><StaffAccounting/></DCArtboard>
+          <DCArtboard id="staff-time"       label="6 · Staff & time (mgr)" width={W} height={H_SUB}><StaffStaffTime/></DCArtboard>
+        </DCSection>
+
+        <DCSection id="client" title="Client portal" subtitle="What your clients see — projects, payments, support">
+          <DCArtboard id="client-overview" label="1 · Overview"     width={W} height={H_SUB}><ClientOverview/></DCArtboard>
+          <DCArtboard id="client-project"  label="2 · Project view" width={W} height={H_SUB}><ClientProject/></DCArtboard>
+          <DCArtboard id="client-payments" label="3 · Payments"     width={W} height={H_SUB}><ClientPayments/></DCArtboard>
+          <DCArtboard id="client-support"  label="4 · Support"      width={W} height={H_SUB}><ClientSupport/></DCArtboard>
+        </DCSection>
+      </DesignCanvas>
+
+      <TweaksPanel title="Tweaks">
+        <TweakSection label="Layout">
+          <TweakRadio
+            label="Density"
+            value={t.density}
+            options={[
+              { label: "Sparse", value: "sparse" },
+              { label: "Balanced", value: "balanced" },
+              { label: "Packed", value: "packed" },
+            ]}
+            onChange={(v) => setTweak("density", v)}
+          />
+          <TweakRadio
+            label="Navigation"
+            value={t.nav}
+            options={[
+              { label: "Top bar", value: "top" },
+              { label: "Sticky", value: "sticky" },
+              { label: "Sidebar", value: "side" },
+            ]}
+            onChange={(v) => setTweak("nav", v)}
+          />
+        </TweakSection>
+        <TweakSection label="Sketch feel">
+          <TweakSlider
+            label="Roughness"
+            min={0} max={2} step={0.1}
+            value={Number(t.rough)}
+            onChange={(v) => setTweak("rough", v)}
+          />
+          <TweakRadio
+            label="Accent"
+            value={t.accent}
+            options={[
+              { label: "Blue", value: "blue" },
+              { label: "Warm", value: "warm" },
+              { label: "Mono", value: "mono" },
+            ]}
+            onChange={(v) => setTweak("accent", v)}
+          />
+        </TweakSection>
+      </TweaksPanel>
+    </wkCtx.Provider>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+
+</body>
+</html>

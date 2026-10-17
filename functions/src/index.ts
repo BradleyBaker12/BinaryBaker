@@ -16,5 +16,9 @@ export {
   clientVerifyInviteToken,
   clientActivateAccount
 } from "./clients/invite";
+export {
+  quoteCreateShareToken,
+  quoteGetByShareToken
+} from "./clients/quotes";
 
 // TODO: Initialize firebase-admin here when migrating functions to TypeScript.

@@ -1,0 +1,15 @@
+{
+  "checks": [
+    "Existing real projects and their external visit links are visible",
+    "25 phone, tablet and desktop layout checks pass, with intact service numbers and no gap beneath footer",
+    "Selecting the current mobile page closes navigation",
+    "Escape closes mobile navigation and restores focus",
+    "Contact required-field validation prevents empty submission",
+    "All contact FAQs expand",
+    "Quote Other field appears and clears when another type is selected",
+    "Password reset entry works without sending an email",
+    "All four service destinations are accessible in desktop navigation",
+    "Reduced motion leaves content visible"
+  ],
+  "errors": []
+}

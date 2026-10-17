@@ -1,12 +1,17 @@
 User-agent: *
 Allow: /
 
+Disallow: /admin
 Disallow: /admin/
-Disallow: /login
-Disallow: /portal
-Disallow: /customer
 Disallow: /client
-Disallow: /p/invoice/
+Disallow: /client/
+Disallow: /portal
+Disallow: /portal/
+Disallow: /customer
+Disallow: /customer/
+Disallow: /setup-password
+Disallow: /design-system
 Disallow: /seo-status
+Disallow: /p/invoice/
 
 Sitemap: https://binarybaker.co.za/sitemap.xml

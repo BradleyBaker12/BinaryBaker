@@ -4,6 +4,7 @@
  * These are the large-scale section components assembled from primitives + cards.
  */
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { btn, card, text } from "./tokens";
 import { Button, Eyebrow, Heading, Text, ArrowLink, Divider } from "./primitives";
 import { Container, Grid, SectionHeader, TwoColumn } from "./layout";
@@ -105,31 +106,10 @@ export function CtaStrip({
 }) {
   // Gradient variant — full-bleed dark section matching the hero style
   if (variant === "gradient") {
-    return (
-      <section className={`full-bleed relative overflow-hidden bg-[#07090e] py-16 sm:py-20 ${className}`}>
-        <div className="pointer-events-none absolute inset-0" aria-hidden="true">
-          <div className="absolute left-[15%] top-[10%] h-[320px] w-[320px] rounded-full bg-blue/[0.13] blur-[110px]" />
-          <div className="absolute bottom-[5%] right-[10%] h-[220px] w-[220px] rounded-full bg-violet/[0.10] blur-[90px]" />
-        </div>
-        <div className="relative mx-auto max-w-[1280px] px-6 sm:px-10 lg:px-16">
-          <div className="flex flex-col items-start justify-between gap-8 lg:flex-row lg:items-center">
-            <div className="max-w-xl">
-              {eyebrow && (
-                <p className="mb-3 font-mono text-[0.62rem] uppercase tracking-[0.32em] text-blue/80">{eyebrow}</p>
-              )}
-              <Heading level={2}>{heading}</Heading>
-              {body && <Text size="lg" className="mt-4">{body}</Text>}
-            </div>
-            <div className="flex shrink-0 flex-wrap gap-3">
-              <Button as="a" href={primaryHref} variant="cta">{primaryLabel}</Button>
-              {secondaryLabel && secondaryHref && (
-                <Button as="a" href={secondaryHref} variant="outline">{secondaryLabel}</Button>
-              )}
-            </div>
-          </div>
-        </div>
-      </section>
-    );
+    return <section className={`public-cta reveal ${className}`}>
+      <div>{eyebrow && <p>{eyebrow}</p>}<h2>{heading}</h2>{body && <p>{body}</p>}</div>
+      <div className="public-cta-actions"><Link to={primaryHref}>{primaryLabel}<span aria-hidden="true">↗</span></Link>{secondaryLabel && secondaryHref && <Link to={secondaryHref}>{secondaryLabel}<span aria-hidden="true">↗</span></Link>}</div>
+    </section>;
   }
 
   // Default variant — subtle boxed strip

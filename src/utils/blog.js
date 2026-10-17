@@ -48,9 +48,19 @@ export function formatBlogDate(value) {
   }).format(millis);
 }
 
+function stripHtml(value) {
+  return String(value)
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export function estimateReadingTime(value = "") {
-  const words = String(value)
-    .trim()
+  const words = stripHtml(value)
     .split(/\s+/)
     .filter(Boolean).length;
 
@@ -58,7 +68,7 @@ export function estimateReadingTime(value = "") {
 }
 
 export function createExcerpt(value = "", maxLength = 180) {
-  const normalized = String(value).replace(/\s+/g, " ").trim();
+  const normalized = stripHtml(value);
   if (!normalized) {
     return "";
   }

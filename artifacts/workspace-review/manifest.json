@@ -1,0 +1,442 @@
+[
+  {
+    "route": "/admin",
+    "width": 1440,
+    "heading": "A clear view of the studio.",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/admin/projects",
+    "width": 1440,
+    "heading": "Project roster",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/admin/clients",
+    "width": 1440,
+    "heading": "Client directory",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/admin/team",
+    "width": 1440,
+    "heading": "Team members",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/admin/access",
+    "width": 1440,
+    "heading": "Project access",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/admin/crm",
+    "width": 1440,
+    "heading": "CRM lead pipeline",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/admin/quotes",
+    "width": 1440,
+    "heading": "Create and manage quotes",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/admin/billing",
+    "width": 1440,
+    "heading": "Invoices and payments",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/admin/payments",
+    "width": 1440,
+    "heading": "Payment Plans",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/admin/content",
+    "width": 1440,
+    "heading": "Content management",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/admin/portfolio",
+    "width": 1440,
+    "heading": "Portfolio Manager",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/admin/management",
+    "width": 1440,
+    "heading": "Management boards",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/admin/resources",
+    "width": 1440,
+    "heading": "Team capacity",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/admin/leads",
+    "width": 1440,
+    "heading": "Leads",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/admin/blog",
+    "width": 1440,
+    "heading": "Blog Posts",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/admin/dialog",
+    "width": 1440,
+    "heading": "Dialog visual sample",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/client/projects",
+    "width": 1440,
+    "heading": "Welcome, Sample Studio.",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/client/quotes",
+    "width": 1440,
+    "heading": "Welcome, Sample Studio.",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/client/payment-plans",
+    "width": 1440,
+    "heading": "Welcome, Sample Studio.",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/client/invoices",
+    "width": 1440,
+    "heading": "Welcome, Sample Studio.",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/client/payments",
+    "width": 1440,
+    "heading": "Welcome, Sample Studio.",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/client/documents",
+    "width": 1440,
+    "heading": "Welcome, Sample Studio.",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/admin",
+    "width": 390,
+    "heading": "A clear view of the studio.",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/admin/projects",
+    "width": 390,
+    "heading": "Project roster",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/admin/clients",
+    "width": 390,
+    "heading": "Client directory",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/admin/team",
+    "width": 390,
+    "heading": "Team members",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/admin/access",
+    "width": 390,
+    "heading": "Project access",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/admin/crm",
+    "width": 390,
+    "heading": "CRM lead pipeline",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/admin/quotes",
+    "width": 390,
+    "heading": "Create and manage quotes",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/admin/billing",
+    "width": 390,
+    "heading": "Invoices and payments",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/admin/payments",
+    "width": 390,
+    "heading": "Payment Plans",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/admin/content",
+    "width": 390,
+    "heading": "Content management",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/admin/portfolio",
+    "width": 390,
+    "heading": "Portfolio Manager",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/admin/management",
+    "width": 390,
+    "heading": "Management boards",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/admin/resources",
+    "width": 390,
+    "heading": "Team capacity",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/admin/leads",
+    "width": 390,
+    "heading": "Leads",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/admin/blog",
+    "width": 390,
+    "heading": "Blog Posts",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/admin/dialog",
+    "width": 390,
+    "heading": "Dialog visual sample",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/client/projects",
+    "width": 390,
+    "heading": "Welcome, Sample Studio.",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/client/quotes",
+    "width": 390,
+    "heading": "Welcome, Sample Studio.",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/client/payment-plans",
+    "width": 390,
+    "heading": "Welcome, Sample Studio.",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/client/invoices",
+    "width": 390,
+    "heading": "Welcome, Sample Studio.",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/client/payments",
+    "width": 390,
+    "heading": "Welcome, Sample Studio.",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  },
+  {
+    "route": "/client/documents",
+    "width": 390,
+    "heading": "Welcome, Sample Studio.",
+    "documentOverflow": false,
+    "contentOverflow": false,
+    "mainColor": "oklch(0.25 0.025 255)",
+    "errors": [],
+    "sampleData": true
+  }
+]

@@ -15,14 +15,30 @@ function toAbsolute(pathname) {
   return `${SITE_URL}${clean}`;
 }
 
+const HIGH_PRIORITY = new Set(["/services", "/portfolio", "/free-quote"]);
+const LOW_PRIORITY = new Set(["/newsletter", "/privacy-policy", "/terms-and-conditions"]);
+
+function resolvePriority(pathname) {
+  if (pathname === "/") return "1.0";
+  if (HIGH_PRIORITY.has(pathname)) return "0.9";
+  if (LOW_PRIORITY.has(pathname)) return "0.6";
+  return "0.8";
+}
+
+function resolveChangefreq(pathname) {
+  if (pathname === "/" || pathname === "/portfolio") return "weekly";
+  if (LOW_PRIORITY.has(pathname)) return "yearly";
+  return "monthly";
+}
+
 function buildXml() {
   const urls = indexableSeoRoutes
     .map((route) => route.canonicalPath || route.routePath)
     .map((pathname) => ({
       loc: toAbsolute(pathname),
       lastmod: today,
-      changefreq: pathname === "/" ? "weekly" : "monthly",
-      priority: pathname === "/" ? "1.0" : "0.8"
+      changefreq: resolveChangefreq(pathname),
+      priority: resolvePriority(pathname)
     }));
 
   return `<?xml version="1.0" encoding="UTF-8"?>

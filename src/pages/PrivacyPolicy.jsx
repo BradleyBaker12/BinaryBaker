@@ -1,4 +1,3 @@
-import Breadcrumbs from "../components/Breadcrumbs.jsx";
 import MarketingLayout from "../components/MarketingLayout.jsx";
 import RelatedPages from "../components/RelatedPages.jsx";
 import HeroSplitSection from "../components/marketing/HeroSplitSection.jsx";
@@ -168,9 +167,9 @@ export default function PrivacyPolicy() {
   return (
     <MarketingLayout>
       <div className="legal-page-white">
-        <Breadcrumbs items={page.breadcrumbs} />
 
         <HeroSplitSection
+          breadcrumbs={page.breadcrumbs}
           eyebrow="Policy"
           title="Privacy Policy"
           description="This page explains what information Binary Baker collects, how it is used, and how to request updates to your data."
@@ -183,15 +182,18 @@ export default function PrivacyPolicy() {
           }}
         />
 
+        <nav className="legal-contents" aria-label="On this page"><p>On this page</p>{policySections.map((section, index) => <a key={section.title} href={`#legal-section-${index}`}>{section.title}</a>)}</nav>
         <section className="reveal py-14 sm:py-16">
           <div className={`${surfaceCardClass} p-6 sm:p-8`}>
             <p className={sectionEyebrowLightClass}>Policy Details</p>
             <h2 className={sectionHeadingClass}>How privacy is managed at Binary Baker</h2>
             <div className="mt-6 grid gap-4">
-              {policySections.map((section) => (
-                <article key={section.title} className={`${surfaceHoverClass} p-5`}>
+              {policySections.map((section, index) => (
+                <article id={`legal-section-${index}`} key={section.title} className={`${surfaceHoverClass} p-5`}>
                   <h3 className={sectionSubheadingClass}>{section.title}</h3>
                   <p className="mt-2 text-sm leading-relaxed text-ink/75">{section.body}</p>
+                  {section.points && <ul className="legal-points">{section.points.map(point => <li key={point}>{point}</li>)}</ul>}
+                  {section.footer && <p className="mt-4 text-sm">{section.footer}</p>}
                 </article>
               ))}
             </div>

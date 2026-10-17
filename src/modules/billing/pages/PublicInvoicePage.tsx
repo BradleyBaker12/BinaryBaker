@@ -1,9 +1,10 @@
+import MarketingLayout from "../../../components/MarketingLayout.jsx";
 import { httpsCallable } from "firebase/functions";
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { functions } from "../../../firebase.js";
 import useSeoPage from "../../../seo/useSeoPage.js";
-import { cardBase, pageHeader, pageShell } from "../../../styles/uiTokens.js";
+import { cardBase, pageHeader } from "../../../styles/uiTokens.js";
 
 type PublicInvoice = {
   id: string;
@@ -108,7 +109,7 @@ export default function PublicInvoicePage() {
   };
 
   return (
-    <section className={`${pageShell} max-w-3xl`}>
+    <MarketingLayout><section className="public-invoice">
       <header className={pageHeader}>
         <p className="text-xs uppercase tracking-[0.3em] text-ink/50">Invoice</p>
         <h1 className="mt-2 text-3xl font-semibold">
@@ -185,6 +186,6 @@ export default function PublicInvoicePage() {
           </div>
         )}
       </div>
-    </section>
+    </section></MarketingLayout>
   );
 }

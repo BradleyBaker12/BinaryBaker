@@ -68,7 +68,8 @@ const defaultEditForm = {
   status: projectStatuses[0],
   dueDate: "",
   budget: "",
-  lead: ""
+  lead: "",
+  clientId: ""
 };
 
 export default function AdminProjects() {
@@ -187,6 +188,7 @@ export default function AdminProjects() {
 
   const openEdit = (project) => {
     setEditingProject(project);
+    const existingClientIds = assignmentsByProject[project.id] || project.clientIds || [];
     setEditForm({
       name: project.name || "",
       service: projectServices.includes(project.service) ? project.service : projectServices[0],
@@ -194,7 +196,8 @@ export default function AdminProjects() {
       status: projectStatuses.includes(project.status) ? project.status : projectStatuses[0],
       dueDate: project.dueDate || "",
       budget: project.budget || "",
-      lead: project.lead || ""
+      lead: project.lead || "",
+      clientId: existingClientIds[0] || ""
     });
   };
 
@@ -208,6 +211,30 @@ export default function AdminProjects() {
     const name = editForm.name.trim();
     if (!name || !editingProject) return;
     try {
+      const prevClientIds = normalizeClientIds(
+        assignmentsByProject[editingProject.id] || editingProject.clientIds || []
+      );
+
+      // Build the new client list — merge existing with newly selected client
+      let nextClientIds = [...prevClientIds];
+      if (editForm.clientId && !nextClientIds.includes(editForm.clientId)) {
+        nextClientIds = normalizeClientIds([editForm.clientId, ...nextClientIds]);
+        // Create the assignment for the new client
+        await addDoc(collection(db, "orgs", orgId, "assignments"), {
+          projectId: editingProject.id,
+          clientId: editForm.clientId,
+          access: "Owner",
+          lastActive: "Just added",
+          createdAt: serverTimestamp()
+        });
+        await syncProjectClientAccess({
+          db,
+          orgId,
+          projectId: editingProject.id,
+          clientIds: nextClientIds
+        });
+      }
+
       await updateDoc(doc(db, "orgs", orgId, "projects", editingProject.id), {
         name,
         service: editForm.service,
@@ -216,17 +243,15 @@ export default function AdminProjects() {
         dueDate: editForm.dueDate || "",
         budget: editForm.budget || "",
         lead: editForm.lead || "",
-        clientIds: normalizeClientIds(assignmentsByProject[editingProject.id] || editingProject.clientIds || []),
+        clientIds: nextClientIds,
         updatedAt: serverTimestamp()
       });
       await syncProjectMirrors({
         db,
         orgId,
         projectId: editingProject.id,
-        clientIds: normalizeClientIds(
-          assignmentsByProject[editingProject.id] || editingProject.clientIds || []
-        ),
-        previousClientIds: normalizeClientIds(editingProject.clientIds || [])
+        clientIds: nextClientIds,
+        previousClientIds: prevClientIds
       });
       closeEdit();
     } catch (err) {
@@ -529,6 +554,17 @@ export default function AdminProjects() {
               </select>
             </label>
           </div>
+          <label className={labelBase}>
+            Primary client
+            <select className={inputBase} name="clientId" value={editForm.clientId} onChange={handleEditChange}>
+              <option value="">No client / keep existing</option>
+              {clients.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.companyName || c.name}
+                </option>
+              ))}
+            </select>
+          </label>
           <div className="flex justify-end gap-3 border-t border-cream/[0.08] pt-4">
             <button className={buttonGhost} type="button" onClick={closeEdit}>Cancel</button>
             <button className={buttonPrimary} type="submit">Save changes</button>

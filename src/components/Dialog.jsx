@@ -16,12 +16,12 @@ export default function Dialog({ open, title, onClose, children }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end md:items-center md:justify-center bg-ink/70 backdrop-blur-sm md:px-4 md:py-8"
+      className="workspace-dialog-backdrop fixed inset-0 z-50 flex items-end md:items-center md:justify-center bg-ink/70 backdrop-blur-sm md:px-4 md:py-8"
       role="presentation"
       onClick={onClose}
     >
       <div
-        className="w-full md:max-w-2xl max-h-[92dvh] md:max-h-[85dvh] overflow-y-auto rounded-t-2xl md:rounded-2xl border border-cream/[0.12] bg-[#080e1a] p-6 shadow-[0_32px_80px_rgba(0,0,0,0.55)]"
+        className="workspace-dialog w-full md:max-w-2xl max-h-[92dvh] md:max-h-[85dvh] overflow-y-auto rounded-t-2xl md:rounded-2xl border border-cream/[0.12] bg-[#080e1a] p-6 shadow-[0_32px_80px_rgba(0,0,0,0.55)]"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

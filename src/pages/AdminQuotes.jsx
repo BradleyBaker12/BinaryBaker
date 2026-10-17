@@ -61,7 +61,8 @@ export default function AdminQuotes() {
   const [lineItems, setLineItems] = useState([emptyLine()]);
   const [saving, setSaving] = useState(false);
   const [editingQuote, setEditingQuote] = useState(null);
-  const [editStatus, setEditStatus] = useState("draft");
+  const [editForm, setEditForm] = useState(defaultForm);
+  const [editLineItems, setEditLineItems] = useState([emptyLine()]);
   const [convertingId, setConvertingId] = useState("");
   const [feedback, setFeedback] = useState({ type: "", message: "" });
 
@@ -125,28 +126,78 @@ export default function AdminQuotes() {
     }
   };
 
+  const handleEditFormChange = (e) => setEditForm((p) => ({ ...p, [e.target.name]: e.target.value }));
+  const handleEditLineChange = (key, field, value) =>
+    setEditLineItems((p) => p.map((li) => (li._key === key ? { ...li, [field]: value } : li)));
+  const addEditLine = () => setEditLineItems((p) => [...p, emptyLine()]);
+  const removeEditLine = (key) =>
+    setEditLineItems((p) => (p.length > 1 ? p.filter((li) => li._key !== key) : p));
+
+  const editComputedLines = useMemo(() => editLineItems.map(computeLineItem), [editLineItems]);
+  const editTotals = useMemo(() => computeTotals(editComputedLines), [editComputedLines]);
+
   const openEdit = (quote) => {
     setEditingQuote(quote);
-    setEditStatus(quote.status || "draft");
+    setEditForm({
+      clientId: quote.clientId || "",
+      currency: quote.currency || defaultCurrency,
+      expiryDate: quote.expiryDate
+        ? (typeof quote.expiryDate.toDate === "function"
+          ? quote.expiryDate.toDate().toISOString().slice(0, 10)
+          : typeof quote.expiryDate.seconds === "number"
+            ? new Date(quote.expiryDate.seconds * 1000).toISOString().slice(0, 10)
+            : "")
+        : "",
+      notes: quote.notes || "",
+      status: quote.status || "draft",
+    });
+    setEditLineItems(
+      Array.isArray(quote.lineItems) && quote.lineItems.length > 0
+        ? quote.lineItems.map((li) => ({
+            _key: Math.random().toString(36).slice(2),
+            name: li.name || "",
+            description: li.description || "",
+            quantity: String(li.quantity ?? 1),
+            unitPrice: li.unitPriceMinor ? String(li.unitPriceMinor / 100) : "",
+          }))
+        : [emptyLine()]
+    );
     setFeedback({ type: "", message: "" });
   };
 
   const closeEdit = () => {
     setEditingQuote(null);
-    setEditStatus("draft");
+    setEditForm(defaultForm);
+    setEditLineItems([emptyLine()]);
   };
 
-  const handleStatusSave = async () => {
+  const handleEditSave = async () => {
     if (!editingQuote || !orgId) return;
+    setSaving(true);
+    setFeedback({ type: "", message: "" });
     try {
+      const client = clientLookup[editForm.clientId] || null;
+      const expiryDate = editForm.expiryDate
+        ? Timestamp.fromDate(new Date(editForm.expiryDate))
+        : null;
+      const finalLines = editComputedLines.map(({ _key, unitPrice, ...li }) => li);
       await updateDoc(doc(db, "orgs", orgId, "estimates", editingQuote.id), {
-        status: editStatus,
+        status: editForm.status || "draft",
+        clientId: editForm.clientId || "",
+        clientSnapshot: buildClientSnapshot(client),
+        currency: editForm.currency || defaultCurrency,
+        expiryDate,
+        lineItems: finalLines,
+        totals: editTotals,
+        notes: editForm.notes.trim(),
         updatedAt: serverTimestamp()
       });
-      setFeedback({ type: "success", message: "Status updated." });
+      setFeedback({ type: "success", message: "Quote updated." });
       closeEdit();
     } catch {
-      setFeedback({ type: "error", message: "Failed to update." });
+      setFeedback({ type: "error", message: "Failed to update quote." });
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -258,7 +309,7 @@ export default function AdminQuotes() {
                     </td>
                     <td className="py-3 text-right">
                       <div className="flex items-center justify-end gap-2">
-                        <button className={buttonSubtle} type="button" onClick={() => openEdit(quote)}>Status</button>
+                        <button className={buttonSubtle} type="button" onClick={() => openEdit(quote)}>Edit</button>
                         {quote.status !== "converted" && (
                           <button
                             className={`${buttonSubtle} ${convertingId === quote.id ? "opacity-50" : ""}`}
@@ -449,24 +500,149 @@ export default function AdminQuotes() {
         </form>
       </Dialog>
 
-      {/* Edit status dialog */}
-      <Dialog open={Boolean(editingQuote)} title="Update quote status" onClose={closeEdit}>
+      {/* Edit quote dialog — full form */}
+      <Dialog open={Boolean(editingQuote)} title="Edit quote" onClose={closeEdit}>
         <div className="grid gap-4">
-          <label className={labelBase}>
-            Status
-            <select
-              className={inputBase}
-              value={editStatus}
-              onChange={(e) => setEditStatus(e.target.value)}
-            >
-              {quoteStatuses.map((s) => (
-                <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</option>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className={labelBase}>
+              Client
+              <select
+                className={inputBase}
+                name="clientId"
+                value={editForm.clientId}
+                onChange={handleEditFormChange}
+              >
+                <option value="">Select client</option>
+                {clients.map((c) => (
+                  <option key={c.id} value={c.id}>{c.companyName || c.name}</option>
+                ))}
+              </select>
+            </label>
+            <label className={labelBase}>
+              Status
+              <select
+                className={inputBase}
+                name="status"
+                value={editForm.status}
+                onChange={handleEditFormChange}
+              >
+                {quoteStatuses.map((s) => (
+                  <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</option>
+                ))}
+              </select>
+            </label>
+            <label className={labelBase}>
+              Currency
+              <input
+                className={inputBase}
+                name="currency"
+                value={editForm.currency}
+                onChange={handleEditFormChange}
+                placeholder="ZAR"
+              />
+            </label>
+            <label className={labelBase}>
+              Expiry date
+              <input
+                className={inputBase}
+                type="date"
+                name="expiryDate"
+                value={editForm.expiryDate}
+                onChange={handleEditFormChange}
+              />
+            </label>
+          </div>
+
+          {/* Line items */}
+          <div>
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-sm font-medium text-cream/60">Line items</span>
+              <button
+                type="button"
+                className="text-xs font-semibold text-blue hover:underline underline-offset-2"
+                onClick={addEditLine}
+              >
+                + Add line
+              </button>
+            </div>
+            <div className="space-y-2.5">
+              {editLineItems.map((li) => (
+                <div
+                  key={li._key}
+                  className="grid gap-2 rounded-xl border border-cream/[0.09] bg-cream/[0.03] p-3"
+                >
+                  <input
+                    className={inputBase}
+                    placeholder="Description"
+                    value={li.name}
+                    onChange={(e) => handleEditLineChange(li._key, "name", e.target.value)}
+                  />
+                  <div className="grid grid-cols-[1fr_1fr_auto] gap-2">
+                    <input
+                      className={inputBase}
+                      type="number"
+                      placeholder="Qty"
+                      min="1"
+                      value={li.quantity}
+                      onChange={(e) => handleEditLineChange(li._key, "quantity", e.target.value)}
+                    />
+                    <input
+                      className={inputBase}
+                      placeholder="Unit price"
+                      value={li.unitPrice}
+                      onChange={(e) => handleEditLineChange(li._key, "unitPrice", e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="px-2 text-cream/30 hover:text-rose-400 transition"
+                      onClick={() => removeEditLine(li._key)}
+                    >
+                      ×
+                    </button>
+                  </div>
+                </div>
               ))}
-            </select>
+            </div>
+            <div className="mt-2.5 flex justify-end">
+              <span className="text-sm font-semibold text-cream/70">
+                Total: {formatMinorAsCurrency(editTotals.totalMinor, editForm.currency || defaultCurrency)}
+              </span>
+            </div>
+          </div>
+
+          <label className={labelBase}>
+            Notes
+            <textarea
+              className={textareaBase}
+              name="notes"
+              value={editForm.notes}
+              onChange={handleEditFormChange}
+              placeholder="Terms, scope notes, validity period…"
+            />
           </label>
+
+          {feedback.message && (
+            <p
+              className={`rounded-xl px-3 py-2 text-sm ${
+                feedback.type === "error"
+                  ? "border border-rose-500/30 bg-rose-500/[0.08] text-rose-400"
+                  : "border border-emerald-500/30 bg-emerald-500/[0.08] text-emerald-400"
+              }`}
+            >
+              {feedback.message}
+            </p>
+          )}
+
           <div className="flex justify-end gap-3 border-t border-cream/[0.08] pt-4">
             <button className={buttonGhost} type="button" onClick={closeEdit}>Cancel</button>
-            <button className={buttonPrimary} type="button" onClick={handleStatusSave}>Save</button>
+            <button
+              className={`${buttonPrimary} ${saving ? "cursor-not-allowed opacity-60" : ""}`}
+              type="button"
+              disabled={saving}
+              onClick={handleEditSave}
+            >
+              {saving ? "Saving…" : "Save changes"}
+            </button>
           </div>
         </div>
       </Dialog>

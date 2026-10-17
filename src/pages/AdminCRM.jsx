@@ -39,6 +39,11 @@ export default function AdminCRM() {
   const [selectedLead, setSelectedLead] = useState(null);
   const [stageDraft, setStageDraft] = useState("");
   const [notesDraft, setNotesDraft] = useState("");
+  const [nameDraft, setNameDraft] = useState("");
+  const [emailDraft, setEmailDraft] = useState("");
+  const [phoneDraft, setPhoneDraft] = useState("");
+  const [companyDraft, setCompanyDraft] = useState("");
+  const [messageDraft, setMessageDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const [converting, setConverting] = useState(false);
   const [convertedId, setConvertedId] = useState(null);
@@ -67,6 +72,11 @@ export default function AdminCRM() {
     setSelectedLead(lead);
     setStageDraft(lead._stage);
     setNotesDraft(lead.adminNotes || "");
+    setNameDraft(lead.fullName || "");
+    setEmailDraft(lead.email || "");
+    setPhoneDraft(lead.phone || "");
+    setCompanyDraft(lead.companyName || "");
+    setMessageDraft(lead.requirementsSummary || lead.message || "");
     setConvertedId(lead.convertedClientId || null);
     setFeedback({ type: "", message: "" });
   };
@@ -75,6 +85,11 @@ export default function AdminCRM() {
     setSelectedLead(null);
     setStageDraft("");
     setNotesDraft("");
+    setNameDraft("");
+    setEmailDraft("");
+    setPhoneDraft("");
+    setCompanyDraft("");
+    setMessageDraft("");
     setConvertedId(null);
   };
 
@@ -82,11 +97,21 @@ export default function AdminCRM() {
     if (!selectedLead || !orgId) return;
     setSaving(true);
     try {
-      await updateDoc(doc(db, "orgs", orgId, "inquiries", selectedLead.id), {
+      const patch = {
         pipelineStage: stageDraft,
         adminNotes: notesDraft.trim(),
+        fullName: nameDraft.trim(),
+        email: emailDraft.trim().toLowerCase(),
+        phone: phoneDraft.trim(),
+        companyName: companyDraft.trim(),
         updatedAt: serverTimestamp()
-      });
+      };
+      if (selectedLead.inquiryType === "system_quote") {
+        patch.requirementsSummary = messageDraft.trim();
+      } else {
+        patch.message = messageDraft.trim();
+      }
+      await updateDoc(doc(db, "orgs", orgId, "inquiries", selectedLead.id), patch);
       setFeedback({ type: "success", message: "Lead updated." });
     } catch {
       setFeedback({ type: "error", message: "Failed to save." });
@@ -243,40 +268,68 @@ export default function AdminCRM() {
         onClose={closeLead}
       >
         {selectedLead && (
-          <div className="grid gap-5">
-            <div className="grid gap-2 text-sm text-cream/60">
-              <p>
-                <span className="font-semibold text-cream/80">Email:</span>{" "}
-                <a
-                  className="underline underline-offset-2"
-                  href={`mailto:${selectedLead.email}`}
-                >
-                  {selectedLead.email || "N/A"}
-                </a>
-              </p>
-              <p>
-                <span className="font-semibold text-cream/80">Phone:</span>{" "}
-                {selectedLead.phone || "N/A"}
-              </p>
-              <p>
-                <span className="font-semibold text-cream/80">Company:</span>{" "}
-                {selectedLead.companyName || "None"}
-              </p>
-              <p>
-                <span className="font-semibold text-cream/80">Type:</span>{" "}
-                {formatLabel(selectedLead.inquiryType)}
-              </p>
-              <p>
-                <span className="font-semibold text-cream/80">Submitted:</span>{" "}
+          <div className="grid gap-4">
+            {/* Read-only meta */}
+            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-cream/[0.08] bg-cream/[0.03] px-4 py-3">
+              <span className="font-mono text-[0.58rem] uppercase tracking-[0.2em] text-cream/30">
+                {formatLabel(selectedLead.inquiryType || "enquiry")}
+              </span>
+              <span className="text-cream/20">·</span>
+              <span className="font-mono text-[0.58rem] text-cream/30">
                 {formatTimestamp(selectedLead.submittedAt || selectedLead.createdAt)}
-              </p>
+              </span>
             </div>
 
-            {(selectedLead.requirementsSummary || selectedLead.message) && (
-              <div className="rounded-xl border border-cream/[0.1] bg-cream/[0.04] px-4 py-3 text-sm text-cream/65">
-                {selectedLead.requirementsSummary || selectedLead.message}
-              </div>
-            )}
+            {/* Editable contact fields */}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className={labelBase}>
+                Full name
+                <input
+                  className={inputBase}
+                  value={nameDraft}
+                  onChange={(e) => setNameDraft(e.target.value)}
+                  placeholder="Contact name"
+                />
+              </label>
+              <label className={labelBase}>
+                Company
+                <input
+                  className={inputBase}
+                  value={companyDraft}
+                  onChange={(e) => setCompanyDraft(e.target.value)}
+                  placeholder="Company name"
+                />
+              </label>
+              <label className={labelBase}>
+                Email
+                <input
+                  className={inputBase}
+                  type="email"
+                  value={emailDraft}
+                  onChange={(e) => setEmailDraft(e.target.value)}
+                  placeholder="email@example.com"
+                />
+              </label>
+              <label className={labelBase}>
+                Phone
+                <input
+                  className={inputBase}
+                  value={phoneDraft}
+                  onChange={(e) => setPhoneDraft(e.target.value)}
+                  placeholder="+27 …"
+                />
+              </label>
+            </div>
+
+            <label className={labelBase}>
+              {selectedLead.inquiryType === "system_quote" ? "Requirements" : "Message"}
+              <textarea
+                className={`${textareaBase} min-h-[80px]`}
+                value={messageDraft}
+                onChange={(e) => setMessageDraft(e.target.value)}
+                placeholder="What did the client write?"
+              />
+            </label>
 
             {feedback.message && (
               <p

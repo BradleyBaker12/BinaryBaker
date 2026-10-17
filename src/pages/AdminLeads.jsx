@@ -13,6 +13,7 @@ import {
 
 const leadStatuses = ["new", "in_review", "replied", "closed"];
 const inquiryTypes = ["system_quote", "general_enquiry", "support"];
+const contactMethods = ["email", "phone", "whatsapp"];
 const budgetRangeLabels = {
   under_5k: "Lite - Showcase",
   "5k_15k": "Starter - Business",
@@ -56,11 +57,9 @@ const formatTimestamp = (value) => {
   return "Unknown";
 };
 
-const resolveSummary = (lead) => {
-  if (lead.inquiryType === "system_quote") {
-    return lead.requirementsSummary || "No requirements summary provided.";
-  }
-  return lead.message || "No message provided.";
+const resolveMessage = (lead) => {
+  if (lead.inquiryType === "system_quote") return lead.requirementsSummary || "";
+  return lead.message || "";
 };
 
 const resolveStatus = (value) =>
@@ -96,13 +95,21 @@ export default function AdminLeads() {
   const getDraft = (lead) =>
     drafts[lead.id] || {
       status: resolveStatus(lead.status),
-      adminNotes: lead.adminNotes || ""
+      adminNotes: lead.adminNotes || "",
+      fullName: lead.fullName || "",
+      companyName: lead.companyName || "",
+      email: lead.email || "",
+      phone: lead.phone || "",
+      preferredContactMethod: lead.preferredContactMethod || "email",
+      message: resolveMessage(lead),
+      budgetRange: lead.budgetRange || "",
+      timeline: lead.timeline || "",
     };
 
   const updateDraft = (leadId, patch) =>
     setDrafts((prev) => ({
       ...prev,
-      [leadId]: { ...(prev[leadId] || {}), ...patch }
+      [leadId]: { ...(prev[leadId] || getDraft(inquiries.find((l) => l.id === leadId) || {})), ...patch }
     }));
 
   const handleSave = async (lead) => {
@@ -111,19 +118,30 @@ export default function AdminLeads() {
       return;
     }
     const draft = getDraft(lead);
-    const nextStatus = resolveStatus(draft.status);
-    const nextNotes = String(draft.adminNotes || "").trim();
     setSavingId(lead.id);
     setFeedback({ type: "", message: "" });
     try {
-      await updateDoc(doc(db, "orgs", orgId, "inquiries", lead.id), {
-        status: nextStatus,
-        adminNotes: nextNotes,
+      const patch = {
+        status: resolveStatus(draft.status),
+        adminNotes: String(draft.adminNotes || "").trim(),
+        fullName: String(draft.fullName || "").trim(),
+        companyName: String(draft.companyName || "").trim(),
+        email: String(draft.email || "").trim().toLowerCase(),
+        phone: String(draft.phone || "").trim(),
+        preferredContactMethod: draft.preferredContactMethod || "email",
         updatedAt: serverTimestamp()
-      });
-      setFeedback({ type: "success", message: `Lead ${lead.fullName || lead.id} saved.` });
+      };
+      if (lead.inquiryType === "system_quote") {
+        patch.requirementsSummary = String(draft.message || "").trim();
+        if (draft.budgetRange) patch.budgetRange = draft.budgetRange;
+        if (draft.timeline) patch.timeline = draft.timeline;
+      } else {
+        patch.message = String(draft.message || "").trim();
+      }
+      await updateDoc(doc(db, "orgs", orgId, "inquiries", lead.id), patch);
+      setFeedback({ type: "success", message: `Lead saved.` });
     } catch {
-      setFeedback({ type: "error", message: "Failed to save lead updates." });
+      setFeedback({ type: "error", message: "Failed to save lead." });
     } finally {
       setSavingId("");
     }
@@ -229,12 +247,11 @@ export default function AdminLeads() {
           const status = resolveStatus(draft.status);
           return (
             <article key={lead.id} className={cardBase}>
-              {/* Lead header */}
-              <div className="flex flex-wrap items-start justify-between gap-3">
+              {/* Lead header — read-only badges + submitted date */}
+              <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <h3 className="font-semibold text-cream">{lead.fullName || "Unknown contact"}</h3>
-                  <p className="mt-0.5 text-xs text-cream/45">
-                    {lead.companyName || "No company"}
+                  <p className="font-mono text-[0.58rem] uppercase tracking-[0.2em] text-cream/30">
+                    Submitted {formatTimestamp(lead.submittedAt || lead.createdAt)}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -247,59 +264,57 @@ export default function AdminLeads() {
                 </div>
               </div>
 
-              {/* Lead meta grid */}
-              <div className="mt-5 grid gap-2 text-xs sm:grid-cols-2 lg:grid-cols-3">
-                <div className="rounded-lg border border-cream/[0.07] bg-cream/[0.03] px-3 py-2">
-                  <p className="font-mono text-[0.58rem] uppercase tracking-[0.15em] text-cream/30">Email</p>
-                  <a
-                    href={`mailto:${lead.email}`}
-                    className="mt-0.5 block truncate text-blue underline-offset-2 hover:underline"
+              {/* Editable contact fields */}
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className={labelBase}>
+                  Full name
+                  <input
+                    className={inputBase}
+                    value={draft.fullName}
+                    onChange={(e) => updateDraft(lead.id, { fullName: e.target.value })}
+                    placeholder="Contact name"
+                  />
+                </label>
+                <label className={labelBase}>
+                  Company
+                  <input
+                    className={inputBase}
+                    value={draft.companyName}
+                    onChange={(e) => updateDraft(lead.id, { companyName: e.target.value })}
+                    placeholder="Company name"
+                  />
+                </label>
+                <label className={labelBase}>
+                  Email
+                  <input
+                    className={inputBase}
+                    type="email"
+                    value={draft.email}
+                    onChange={(e) => updateDraft(lead.id, { email: e.target.value })}
+                    placeholder="email@example.com"
+                  />
+                </label>
+                <label className={labelBase}>
+                  Phone
+                  <input
+                    className={inputBase}
+                    value={draft.phone}
+                    onChange={(e) => updateDraft(lead.id, { phone: e.target.value })}
+                    placeholder="+27 …"
+                  />
+                </label>
+                <label className={labelBase}>
+                  Preferred contact method
+                  <select
+                    className={inputBase}
+                    value={draft.preferredContactMethod}
+                    onChange={(e) => updateDraft(lead.id, { preferredContactMethod: e.target.value })}
                   >
-                    {lead.email || "N/A"}
-                  </a>
-                </div>
-                <div className="rounded-lg border border-cream/[0.07] bg-cream/[0.03] px-3 py-2">
-                  <p className="font-mono text-[0.58rem] uppercase tracking-[0.15em] text-cream/30">Phone</p>
-                  <p className="mt-0.5 text-cream/70">{lead.phone || "N/A"}</p>
-                </div>
-                <div className="rounded-lg border border-cream/[0.07] bg-cream/[0.03] px-3 py-2">
-                  <p className="font-mono text-[0.58rem] uppercase tracking-[0.15em] text-cream/30">Contact pref.</p>
-                  <p className="mt-0.5 text-cream/70">{formatLabel(lead.preferredContactMethod || "email")}</p>
-                </div>
-                <div className="rounded-lg border border-cream/[0.07] bg-cream/[0.03] px-3 py-2">
-                  <p className="font-mono text-[0.58rem] uppercase tracking-[0.15em] text-cream/30">Submitted</p>
-                  <p className="mt-0.5 text-cream/70">{formatTimestamp(lead.submittedAt || lead.createdAt)}</p>
-                </div>
-                {lead.inquiryType === "system_quote" && (
-                  <>
-                    <div className="rounded-lg border border-cream/[0.07] bg-cream/[0.03] px-3 py-2">
-                      <p className="font-mono text-[0.58rem] uppercase tracking-[0.15em] text-cream/30">System type</p>
-                      <p className="mt-0.5 text-cream/70">
-                        {lead.systemType === "other"
-                          ? lead.systemTypeOther || "Other"
-                          : formatLabel(lead.systemType || "not specified")}
-                      </p>
-                    </div>
-                    <div className="rounded-lg border border-cream/[0.07] bg-cream/[0.03] px-3 py-2">
-                      <p className="font-mono text-[0.58rem] uppercase tracking-[0.15em] text-cream/30">Budget / Timeline</p>
-                      <p className="mt-0.5 text-cream/70">
-                        {formatBudgetRange(lead.budgetRange)} / {formatLabel(lead.timeline || "TBD")}
-                      </p>
-                    </div>
-                  </>
-                )}
-              </div>
-
-              {/* Request details */}
-              <div className="mt-4 rounded-xl border border-cream/[0.08] bg-cream/[0.025] px-4 py-3">
-                <p className="font-mono text-[0.58rem] uppercase tracking-[0.2em] text-cream/30">
-                  Request details
-                </p>
-                <p className="mt-2 text-sm leading-relaxed text-cream/65">{resolveSummary(lead)}</p>
-              </div>
-
-              {/* Edit controls */}
-              <div className="mt-5 grid gap-4 lg:grid-cols-[minmax(0,0.4fr)_minmax(0,0.6fr)]">
+                    {contactMethods.map((m) => (
+                      <option key={m} value={m}>{formatLabel(m)}</option>
+                    ))}
+                  </select>
+                </label>
                 <label className={labelBase}>
                   Status
                   <select
@@ -312,13 +327,54 @@ export default function AdminLeads() {
                     ))}
                   </select>
                 </label>
+              </div>
+
+              {/* Budget + timeline for quotes */}
+              {lead.inquiryType === "system_quote" && (
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                  <label className={labelBase}>
+                    Budget range
+                    <select
+                      className={inputBase}
+                      value={draft.budgetRange}
+                      onChange={(e) => updateDraft(lead.id, { budgetRange: e.target.value })}
+                    >
+                      <option value="">Not specified</option>
+                      {Object.entries(budgetRangeLabels).map(([k, v]) => (
+                        <option key={k} value={k}>{v}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className={labelBase}>
+                    Timeline
+                    <input
+                      className={inputBase}
+                      value={draft.timeline}
+                      onChange={(e) => updateDraft(lead.id, { timeline: e.target.value })}
+                      placeholder="ASAP / 1–3 months…"
+                    />
+                  </label>
+                </div>
+              )}
+
+              {/* Message / requirements */}
+              <div className="mt-4 grid gap-4 lg:grid-cols-2">
+                <label className={labelBase}>
+                  {lead.inquiryType === "system_quote" ? "Requirements" : "Message"}
+                  <textarea
+                    className={`${textareaBase} min-h-[96px]`}
+                    value={draft.message}
+                    onChange={(e) => updateDraft(lead.id, { message: e.target.value })}
+                    placeholder="What did the client write?"
+                  />
+                </label>
                 <label className={labelBase}>
                   Internal notes
                   <textarea
-                    className={textareaBase}
+                    className={`${textareaBase} min-h-[96px]`}
                     value={draft.adminNotes || ""}
                     onChange={(e) => updateDraft(lead.id, { adminNotes: e.target.value })}
-                    placeholder="Capture follow-up notes, next actions, and owner."
+                    placeholder="Follow-up notes, next actions, owner."
                   />
                 </label>
               </div>
@@ -330,7 +386,7 @@ export default function AdminLeads() {
                   disabled={savingId === lead.id}
                   onClick={() => handleSave(lead)}
                 >
-                  {savingId === lead.id ? "Saving…" : "Save lead updates"}
+                  {savingId === lead.id ? "Saving…" : "Save changes"}
                 </button>
               </div>
             </article>

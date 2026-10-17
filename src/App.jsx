@@ -12,9 +12,11 @@ import AdminClients from "./pages/AdminClients.jsx";
 import AdminLayout from "./pages/AdminLayout.jsx";
 import AdminLeads from "./pages/AdminLeads.jsx";
 import AdminManagement from "./pages/AdminManagement.jsx";
+import AdminPortfolio from "./pages/AdminPortfolio.jsx";
 import AdminProjects from "./pages/AdminProjects.jsx";
 import AdminQuotes from "./pages/AdminQuotes.jsx";
 import AdminResources from "./pages/AdminResources.jsx";
+import AdminBlog from "./pages/AdminBlog.jsx";
 import AdminUsers from "./pages/AdminUsers.jsx";
 import ClientDashboard from "./pages/ClientDashboard.jsx";
 import ClientDocumentsPage from "./pages/client/ClientDocumentsPage.jsx";
@@ -137,9 +139,11 @@ export default function App() {
           <Route path="billing" element={<AdminBilling />} />
           <Route path="payments" element={<AdminPayments />} />
           <Route path="content" element={<AdminCMS />} />
+          <Route path="portfolio" element={<AdminPortfolio />} />
           <Route path="management" element={<AdminManagement />} />
           <Route path="resources" element={<AdminResources />} />
           <Route path="leads" element={<AdminLeads />} />
+          <Route path="blog" element={<AdminBlog />} />
         </Route>
 
         {/* ── Client portal ───────────────────────────────────────── */}

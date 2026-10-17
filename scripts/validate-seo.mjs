@@ -79,6 +79,9 @@ function findImageTagIssues(fileContent, filePath) {
   const imgMatches = fileContent.match(/<img[\s\S]*?>/g) || [];
 
   imgMatches.forEach((tag) => {
+    // Decorative images with aria-hidden="true" are intentionally empty — skip them.
+    if (/aria-hidden\s*=\s*"true"/.test(tag)) return;
+
     const hasAlt = /alt\s*=/.test(tag);
     if (!hasAlt) {
       issues.push(`${filePath}: <img> is missing alt attribute.`);

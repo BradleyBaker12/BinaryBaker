@@ -2,7 +2,7 @@ import { Link, useOutletContext } from "react-router-dom";
 import { buttonGhost, buttonPrimary, cardBase } from "./adminData";
 
 const StatCard = ({ label, value, accent }) => (
-  <div className={`${cardBase} flex flex-col gap-3`}>
+  <div className="workspace-stat">
     <p className="text-xs font-medium uppercase tracking-[0.2em] text-cream/40">{label}</p>
     <p className={`text-4xl font-semibold ${accent || "text-cream"}`}>{value}</p>
   </div>
@@ -47,12 +47,12 @@ export default function AdminDashboard() {
   return (
     <div className="space-y-8">
       {/* Page header */}
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-cream/[0.07] pb-6">
+      <div className="workspace-overview-header">
         <div>
           <p className="font-mono text-[0.65rem] uppercase tracking-[0.3em] text-blue">
             BinaryBaker
           </p>
-          <h1 className="mt-1 font-serif text-3xl text-cream sm:text-4xl">Admin Overview</h1>
+          <h1 className="mt-1 font-serif text-3xl text-cream sm:text-4xl">A clear view of the studio.</h1>
           <p className="mt-1.5 text-sm text-cream/45">
             Keep projects, clients, billing, and delivery aligned.
           </p>
@@ -68,7 +68,7 @@ export default function AdminDashboard() {
       </div>
 
       {/* KPI stats */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="workspace-stat-grid">
         <StatCard label="Active projects" value={activeProjects} accent="text-blue" />
         <StatCard label="Clients with access" value={clientsWithAccess} />
         <StatCard

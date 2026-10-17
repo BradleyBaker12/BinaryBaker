@@ -32,13 +32,13 @@ export const seoRoutes = [
     pageName: "Home",
     slug: "",
     indexable: true,
-    seoTitle: "Graphic Design, SEO, Websites, Mobile Apps & Custom Software | Binary Baker",
+    seoTitle: "Home | Binary Baker",
     metaDescription:
-      "Binary Baker provides graphic design, SEO, websites, mobile applications, and custom software for South African businesses, with delivery from Gauteng and remote support nationwide.",
+      "Binary Baker builds websites, mobile apps, custom software, and graphic design for South African businesses. Scoped before we start, delivered in stages, based in Gauteng.",
     canonicalPath: "/",
-    ogTitle: "Graphic Design, SEO, Websites, Mobile Apps & Custom Software | Binary Baker",
+    ogTitle: "Home | Binary Baker",
     ogDescription:
-      "Graphic design, SEO, websites, mobile apps, and custom software for South African businesses.",
+      "Websites, mobile apps, custom software, and graphic design for South African businesses. Based in Gauteng, remote-capable nationwide.",
     ogImage: "/android-chrome-512x512.png",
     quickSummary: [
       "Binary Baker provides graphic design, SEO, websites, mobile applications, and custom software for businesses that need practical digital delivery.",
@@ -53,9 +53,9 @@ export const seoRoutes = [
     pageName: "About",
     slug: "about",
     indexable: true,
-    seoTitle: "About Binary Baker | Design, SEO, Apps, Websites & Software",
+    seoTitle: "About | Binary Baker",
     metaDescription:
-      "Learn how Binary Baker scopes and delivers graphic design, SEO, websites, mobile applications, and custom software for businesses across South Africa.",
+      "Binary Baker is a one-person studio based in Gauteng that builds websites, mobile apps, custom software, and graphic design for South African businesses.",
     canonicalPath: "/about",
     ogImage: "/android-chrome-512x512.png",
     quickSummary: [
@@ -75,9 +75,9 @@ export const seoRoutes = [
     pageName: "Services",
     slug: "services",
     indexable: true,
-    seoTitle: "Graphic Design, SEO, App, Website & Software Services | Binary Baker",
+    seoTitle: "Services | Binary Baker",
     metaDescription:
-      "Explore Binary Baker services: graphic design, SEO, mobile applications, websites, custom software, e-commerce integrations, and maintenance support.",
+      "Binary Baker services: website design, mobile apps, custom software, graphic design, e-commerce, and maintenance. Scoped and delivered for South African businesses.",
     canonicalPath: "/services",
     ogImage: "/android-chrome-512x512.png",
     quickSummary: [
@@ -100,37 +100,34 @@ export const seoRoutes = [
   {
     id: "serviceWebsiteDesignDevelopment",
     routePath: "/services/website-design-development",
-    pageName: "Graphic Design, SEO & Websites",
+    pageName: "Website Design & Development",
     slug: "website-design-development",
     indexable: true,
     metaDescription:
-      "Graphic design, SEO, and website development for South African businesses that need sharper presentation, search visibility, and measurable lead generation.",
+      "Website design and development for South African businesses — responsive, SEO-ready builds with graphic design included when you need it.",
     canonicalPath: "/services/website-design-development",
     ogImage: "/android-chrome-512x512.png",
     quickSummary: [
-      "We design branded assets and high-performance websites with clear conversion paths.",
-      "Every build is responsive, SEO-ready, and designed to support visibility, credibility, and lead generation."
+      "We design and build high-performance websites with clear conversion paths.",
+      "Every build is responsive, SEO-ready, and graphic design is included if you need it."
     ],
     relatedPages: ["services", "serviceWebsiteMaintenance", "freeQuote"],
     breadcrumbs: [
       { name: "Home", path: "/" },
       { name: "Services", path: "/services" },
-      {
-        name: "Graphic Design, SEO & Websites",
-        path: "/services/website-design-development"
-      }
+      { name: "Website Design & Development", path: "/services/website-design-development" }
     ],
     schemaType: "Service",
-    seoTitle: "Graphic Design, SEO & Website Development | Binary Baker",
-    serviceName: "Graphic Design, SEO & Website Development"
+    seoTitle: "Website Design & Development | Binary Baker",
+    serviceName: "Website Design & Development"
   },
   {
     id: "serviceBusinessSystems",
     routePath: "/services/business-systems",
-    pageName: "Mobile Applications & Custom Software",
+    pageName: "Mobile Apps & Custom Software",
     slug: "business-systems",
     indexable: true,
-    seoTitle: "Mobile Applications & Custom Software | Binary Baker",
+    seoTitle: "Mobile Apps & Custom Software | Binary Baker",
     metaDescription:
       "Mobile applications and custom software including client portals, internal tools, dashboards, and automation aligned to your operations.",
     canonicalPath: "/services/business-systems",
@@ -143,10 +140,10 @@ export const seoRoutes = [
     breadcrumbs: [
       { name: "Home", path: "/" },
       { name: "Services", path: "/services" },
-      { name: "Mobile Applications & Custom Software", path: "/services/business-systems" }
+      { name: "Mobile Apps & Custom Software", path: "/services/business-systems" }
     ],
     schemaType: "Service",
-    serviceName: "Mobile Applications & Custom Software"
+    serviceName: "Mobile Apps & Custom Software"
   },
   {
     id: "serviceEcommerceIntegrations",
@@ -200,7 +197,7 @@ export const seoRoutes = [
     pageName: "Portfolio",
     slug: "portfolio",
     indexable: true,
-    seoTitle: "Portfolio | Design, Website, App & Software Projects",
+    seoTitle: "Portfolio | Binary Baker",
     metaDescription:
       "Review selected Binary Baker projects and case snapshots covering graphic design, websites, mobile apps, SEO-ready builds, and custom software solutions.",
     canonicalPath: "/portfolio",
@@ -222,7 +219,7 @@ export const seoRoutes = [
     pageName: "Blog",
     slug: "blog",
     indexable: true,
-    seoTitle: "Blog | Design, SEO, Websites & Software Insights | Binary Baker",
+    seoTitle: "Blog | Binary Baker",
     metaDescription:
       "Read Binary Baker articles on graphic design, SEO, websites, mobile applications, custom software, and digital growth.",
     canonicalPath: "/blog",
@@ -263,9 +260,9 @@ export const seoRoutes = [
     pageName: "Contact",
     slug: "contact",
     indexable: true,
-    seoTitle: "Contact | Graphic Design, SEO, Apps, Websites & Software | Binary Baker",
+    seoTitle: "Contact | Binary Baker",
     metaDescription:
-      "Contact Binary Baker for graphic design, SEO, mobile applications, websites, custom software, e-commerce builds, and maintenance support. Based in Gauteng with remote delivery across South Africa.",
+      "Contact Binary Baker for websites, mobile apps, custom software, graphic design, and maintenance support. Based in Gauteng, remote delivery across South Africa.",
     canonicalPath: "/contact",
     ogImage: "/android-chrome-512x512.png",
     quickSummary: [
@@ -282,17 +279,17 @@ export const seoRoutes = [
   {
     id: "freeQuote",
     routePath: "/free-quote",
-    pageName: "Free Quote",
+    pageName: "Get a Quote",
     slug: "free-quote",
     indexable: true,
-    seoTitle: "Get a Quote | Design, SEO, Apps, Websites & Software | Binary Baker",
+    seoTitle: "Get a Quote | Binary Baker",
     metaDescription:
-      "Start with an R1500 basic demo from Binary Baker for your website, mobile app, or custom software idea, then move into a full quote once the structure makes sense.",
+      "Tell Binary Baker what you need. We scope your website, mobile app, or software project and come back with a clear approach — no obligation, no hourly rates.",
     canonicalPath: "/free-quote",
     ogImage: "/android-chrome-512x512.png",
     quickSummary: [
-      "We build a working demo for R1500 based on your website, mobile app, or software requirements - no styling, just structure.",
-      "If you are happy with the demo, we then quote for the full build."
+      "We scope your website, mobile app, or software project and send a clear quote.",
+      "No hourly rates. No commitment until you approve the scope."
     ],
     relatedPages: ["services", "contact", "portfolio"],
     breadcrumbs: [
@@ -307,6 +304,7 @@ export const seoRoutes = [
     pageName: "Privacy Policy",
     slug: "privacy-policy",
     indexable: true,
+    seoTitle: "Privacy Policy | Binary Baker",
     metaDescription:
       "Read the Binary Baker privacy policy on information collection, contact data usage, security practices, and your rights.",
     canonicalPath: "/privacy-policy",
@@ -328,7 +326,7 @@ export const seoRoutes = [
     pageName: "Newsletter",
     slug: "newsletter",
     indexable: true,
-    seoTitle: "Newsletter | Design, SEO, Web, App & Software Insights | Binary Baker",
+    seoTitle: "Newsletter | Binary Baker",
     metaDescription:
       "Join the Binary Baker newsletter for practical insights on graphic design, SEO, websites, mobile apps, software delivery, and digital growth.",
     canonicalPath: "/newsletter",
@@ -371,9 +369,10 @@ export const seoRoutes = [
   {
     id: "termsAndConditions",
     routePath: "/terms-and-conditions",
-    pageName: "Terms and Conditions",
+    pageName: "Terms & Conditions",
     slug: "terms-and-conditions",
     indexable: true,
+    seoTitle: "Terms & Conditions | Binary Baker",
     metaDescription:
       "Read the Binary Baker terms and conditions covering scope of work, payment, client responsibilities, liability, intellectual property, and service agreements.",
     canonicalPath: "/terms-and-conditions",
